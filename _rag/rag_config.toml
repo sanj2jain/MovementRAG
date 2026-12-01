@@ -1,0 +1,143 @@
+# MovementRAG -> ChromaDB build config
+# Edit this file, then run:  python3 _rag/fetch_wikipedia.py  &&  python3 _rag/build_chunks.py
+#
+# Adding a new style later = add a [topics.<name>] block below. Every chunk gets a
+# true/false field "topic_<name>" for every topic, so ChromaDB filters stay uniform.
+
+[build]
+collection   = "movement"
+max_words    = 250      # chunk body limit (~330 tokens; fits 512-token embedding models)
+min_words    = 40       # smaller sections are merged into the next one
+output       = "_rag/chunks.jsonl"
+
+[sources]
+# Only notes/ is chunked; everything else at the vault root is skipped.
+exclude = [
+  "_rag/**", ".obsidian/**", ".claude/**", "library/**", "README.md",
+]
+# Other files the build reads (relative to the vault).
+wikipedia_cache = "_rag/external/wikipedia_topics.json"   # written by fetch_wikipedia.py
+indian_dances   = "_rag/external/indian_dances.json"
+word_docs       = []                                       # Dance Anthropology.doc is now folded into notes/
+manual_dir      = "_rag/manual"                            # your hand-written quotes / links (*.jsonl)
+
+[doc_types]
+# Notes about one person (each chunk gets person_name = the note title).
+person_files = [
+  "notes/waacking/Michael Don Harris.md", "notes/waacking/Viktor Manoel.md", "notes/waacking/En Lai.md",
+  "notes/waacking/Manish.md", "notes/philosophy/Ragini Bhajanka.md", "notes/indian-dance/Ranjana Dave.md",
+  "notes/indian-dance/Mohan Khokar.md", "notes/choreography-and-improvisation/Parth Sethi.md",
+  "notes/performance-and-storytelling/Mansi Kumari.md", "notes/performance-and-storytelling/Aarman.md",
+]
+step_list_files = ["notes/hip-hop-and-street/Hip-Hop Steps List.md", "notes/hip-hop-and-street/House Step List.md"]
+reference_files = ["notes/theory-and-anthropology/Dance References.md", "notes/indian-dance/Sangeet Natak Akademi.md",
+                   "notes/philosophy/Movement Overview.md", "notes/world-dance/Dance Styles of the World.md",
+                   "notes/indian-dance/Dance Festivals in India.md"]
+# Every table row in these files becomes its own "pioneer_row" chunk.
+table_row_files = ["notes/theory-and-anthropology/Notable Pioneers and Companies.md"]
+# Everything else: notes with front-matter tags -> "topic", notes without -> "journal".
+
+[people]
+# Session / class notes taken with a teacher: sets person_name on those journal chunks.
+# Class notes are now merged into person notes, so no extra file -> person mapping is needed.
+file_people = {}
+# Canonical name = [aliases]. Names here (plus person notes and names in the pioneer
+# tables) are detected in chunk text and listed in the "people" field.
+aliases = { "Michael Don Harris" = ["MichaelAngelo Harris", "Michaelangelo"], "En Lai" = ["Chow En Lai"], "Ragini Bhajanka" = ["Ragini", "infinityragini"], "Viktor Manoel" = ["Viktor"], "Manish" = [], "Mansi Kumari" = ["Mansi"], "Parth Sethi" = ["Parth"], "Kool Herc" = ["DJ Kool Herc", "Clive Campbell"], "Jeffery Daniel" = ["Jeffrey Daniel"], "Tyrone Proctor" = [], "Brian Greene" = [], "Willi Ninja" = [], "Cindy Campbell" = [], "Moncell Durden" = ["E. Moncell Durden"], "Sally Banes" = [], "Clarence 13X" = [], "Martha Graham" = ["Graham"], "Isadora Duncan" = [], "Doris Humphrey" = [], "Mary Wigman" = [], "Merce Cunningham" = [], "Pina Bausch" = [], "William Forsythe" = [], "Ohad Naharin" = [], "Anne Teresa De Keersmaeker" = [], "Crystal Pite" = [], "Rudolf Laban" = [], "Kapila Vatsyayan" = [], "Kimiko Ohtani" = [], "Mohan Khokar" = [], "Jack Cole" = [], "Bob Fosse" = [], "Katherine Dunham" = [] }
+
+# ---------------------------------------------------------------- topics
+# tags     : note front-matter tags that put the whole note in the topic
+# files    : vault globs that put the whole note in the topic
+# headings : lowercase words; a section whose heading path contains one gets the topic
+# wikipedia: English Wikipedia article titles fetched as "external" chunks for the topic
+# Topic order matters: the first match becomes "primary_topic".
+
+[topics.waacking]
+tags = ["waacking", "punking"]
+files = ["notes/waacking/**"]
+headings = ["waack", "whack", "punk"]
+wikipedia = ["Waacking", "Jeffrey Daniel", "Willi Ninja", "Vogue (dance)", "Ball culture", "Disco Demolition Night", "Disco", "Soul Train"]
+
+[topics.hiphop]
+tags = ["hip-hop"]
+files = ["notes/hip-hop-and-street/Hip-Hop*.md"]
+headings = ["hip-hop", "hip hop", "breaking", "b-boy", "bboy", "cypher"]
+wikipedia = ["Hip-hop dance", "Hip-hop", "Breakdancing", "DJ Kool Herc", "Ring shout", "Juba dance", "Five-Percent Nation", "Graffiti", "Beatboxing", "Rapping", "Old-school hip-hop", "Funk"]
+
+[topics.street_styles]
+tags = ["street-dance", "street-styles", "battles", "competitive", "bdc"]
+files = ["notes/hip-hop-and-street/**"]
+headings = ["house", "popping", "locking", "krump", "vogu", "street", "battle", "heels"]
+wikipedia = ["Street dance", "House dance", "Popping", "Locking (dance)", "Krumping", "House music"]
+
+[topics.contemporary]
+tags = ["contemporary", "modern-dance", "postmodern"]
+files = ["notes/contemporary-and-modern/**"]
+headings = ["contemporary", "modern dance", "postmodern", "butoh", "release technique", "gaga", "graham", "cunningham", "bausch", "forsythe"]
+wikipedia = ["Contemporary dance", "Modern dance", "Postmodern dance", "Expressionist dance", "Butoh", "Tanztheater", "Judson Dance Theater", "Contact improvisation", "Release technique", "Gaga (dance vocabulary)", "Martha Graham", "Isadora Duncan", "Doris Humphrey", "Mary Wigman", "Merce Cunningham", "José Limón", "Lester Horton", "Alvin Ailey", "Paul Taylor (choreographer)", "Trisha Brown", "Pina Bausch", "William Forsythe (choreographer)", "Ohad Naharin", "Anne Teresa De Keersmaeker", "Crystal Pite", "Jiří Kylián", "Pilobolus (dance company)"]
+
+[topics.anthropology]
+tags = ["anthropology", "dance-theory", "theory", "scholarship", "documentation", "notation", "labanotation", "preservation", "methodology", "research"]
+files = ["notes/theory-and-anthropology/**"]
+headings = ["anthropolog", "ethnograph", "ethnochoreolog", "fieldwork", "notation", "theory", "scholar"]
+wikipedia = ["Ethnochoreology", "Dance studies", "Dance notation", "Labanotation", "Laban movement analysis", "Benesh Movement Notation", "Rudolf von Laban", "Adrienne Kaeppler", "Joann Kealiinohomoku", "Katherine Dunham", "Pearl Primus", "Gertrude Prokosch Kurath", "Curt Sachs", "Ethnography", "Participant observation", "History of dance", "Dance"]
+
+[topics.indian]
+tags = ["indian-dance", "india", "natyashastra", "classical-indian", "abhinaya", "kathak", "odissi", "classicization"]
+files = ["notes/indian-dance/**"]
+headings = ["indian", "india", "kathak", "odissi", "bharat", "natya", "mohini", "kuchipudi", "abhinaya", "nayika", "bollywood"]
+wikipedia = ["Indian classical dance", "Natya Shastra", "Abhinaya", "Rasa (aesthetics)", "Nayika", "Mudra", "Bharatanatyam", "Kathak", "Kathakali", "Kuchipudi", "Manipuri dance", "Mohiniyattam", "Odissi", "Sattriya", "Chhau", "Sangeet Natak Akademi", "Kapila Vatsyayan", "Rukmini Devi Arundale", "Devadasi", "Folk dances of India"]
+
+[topics.world]
+tags = ["world-dance", "african-dance", "latin-american-dance", "asian-dance", "african-culture", "afro-brazilian", "capoeira", "diaspora", "afro-descendant", "martial-arts"]
+files = ["notes/world-dance/**"]
+headings = ["africa", "afro", "latin", "caribbean", "capoeira", "asian", "yoruba"]
+wikipedia = ["African dance", "Folk dance", "Capoeira", "Yoruba religion", "Latin dance", "Salsa (dance)", "Samba", "Tango", "Paso doble", "Diablada", "Afro-Caribbean music"]
+
+[topics.jazz_ballet]
+tags = ["jazz", "ballet", "tap", "broadway"]
+files = ["notes/jazz-and-ballet/**"]
+headings = ["jazz", "ballet", "tap"]
+wikipedia = ["Jazz dance", "Tap dance", "Ballet", "Jack Cole (choreographer)", "Bob Fosse", "Fred Astaire"]
+
+[topics.body]
+tags = ["anatomy", "yoga", "conditioning", "breath", "body-mind", "chakras", "training", "physical"]
+files = ["notes/body-and-training/**"]
+headings = ["anatomy", "conditioning", "breath", "yoga", "somatic", "injur"]
+wikipedia = ["Somatics", "Dance therapy", "Yoga", "Meditation", "Pranayama", "Chakra", "Internal Family Systems Model", "Feldenkrais Method", "Alexander Technique"]
+
+[topics.choreography]
+tags = ["choreography", "improvisation", "tools"]
+files = ["notes/choreography-and-improvisation/**"]
+headings = ["choreograph", "improv", "composition"]
+wikipedia = ["Choreography", "Dance improvisation"]
+
+[topics.performance]
+tags = ["storytelling", "character", "performance", "mask"]
+files = ["notes/performance-and-storytelling/**"]
+headings = ["storytell", "character", "expression", "acting"]
+wikipedia = ["Method acting", "Physical theatre", "Cabaret", "Storytelling"]
+
+[topics.musicality]
+tags = ["musicality", "music-theory", "rhythm"]
+files = ["notes/musicality/**"]
+headings = ["musicality", "rhythm", "music"]
+wikipedia = ["Musicality", "Rhythm", "Polyrhythm", "Psychedelic trance", "Techno"]
+
+[topics.arts_movements]
+tags = []
+files = ["notes/arts-movements/**"]
+headings = ["fluxus", "surreal", "dada", "expressionis"]
+wikipedia = ["Fluxus", "Surrealism", "Expressionism", "Dada"]
+
+[topics.philosophy]
+tags = ["philosophy", "identity", "purpose", "intention", "lifestyle", "personal-growth", "infinite-artiste", "vision"]
+files = ["notes/philosophy/**"]
+headings = ["philosoph", "purpose", "identity"]
+wikipedia = ["Embodied cognition", "Flow (psychology)"]
+
+[topics.pedagogy]
+tags = ["pedagogy", "teaching", "mentoring", "mentor", "transmission", "teacher"]
+files = ["notes/pedagogy/**"]
+headings = ["teach", "mentor", "pedagog", "curriculum"]
+wikipedia = ["Mentorship", "Dance education"]
