@@ -35,12 +35,12 @@ question ─► rewrite follow-ups ─► ChromaDB "movement" (notes, Wikipedia,
 5. **Deploy on a GPU.** Run vLLM + `app.py` on a Linux machine with an NVIDIA GPU (≥ 24 GB). Add `APP_USERNAME`/`APP_PASSWORD`, put it behind HTTPS (for example a reverse proxy at `chat.culturetube.org`), and serve Qwen3-32B as the judge.
 6. **Optional fine-tuning.** Write the generator for `sft.jsonl`/`dpo.jsonl` (FORMAT.md section 4; not built yet), train a LoRA on Qwen3-8B with TRL, compare it with the base model using `evaluate.py` plus pairwise A/B, and serve the adapter with vLLM `--enable-lora`.
 7. **CultureTube integration, next steps.** Add `v=<id>` video deep links to the site, embed the chat on topic pages, and index transcripts so videos become citable with timestamps ([docs/CULTURETUBE.md](docs/CULTURETUBE.md)).
-8. **Housekeeping.** `git init` (a `.gitignore` is ready) and back up `notes/`, `_rag/questions/` and `_rag/manual/`, which are the only hand-made data.
+8. **Housekeeping.** Keep pushing to GitHub: `notes/`, `_rag/questions/` and `_rag/manual/` are the only hand-made data and exist nowhere else.
 
 ## Quick start (Mac)
 
 ```bash
-cd ~/Documents/MovementRAG
+cd ~/Documents/GitHub/MovementRAG
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # already done once
 source .venv/bin/activate
 
@@ -95,7 +95,15 @@ Every script talks to an OpenAI-compatible endpoint, so Ollama, vLLM, llama.cpp 
 | Hugging Face token (`HF_TOKEN`) | Only for gated models (Llama, Gemma) or uploading datasets. Qwen3 doesn't need one. |
 | GPU cloud account | When you move to vLLM, unless you have your own NVIDIA machine |
 
-Keep keys in environment variables or a `.env` file (git-ignored), never in the scripts.
+Keep keys in environment variables or in a `.env` file in the repo root, never in the scripts. `.env` is git-ignored, and `hpc/sync.sh` never copies it, so each machine keeps its own. Create it by hand (`chmod 600 .env`) with the lines you need:
+
+```bash
+LLM_API_KEY=        # vLLM's --api-key; any value for Ollama. Random value: openssl rand -hex 24
+APP_USERNAME=       # chat login; leave both empty for no login on the Mac
+APP_PASSWORD=
+```
+
+`_rag/rag.py` and every job in `hpc/` read it, and a variable set in the shell overrides it for one command. On the cluster, the "Create .env" cell of `hpc/MovementRAG.ipynb` writes one with random values, and `hpc/chat.sbatch` refuses to start without all three. Optional cluster settings (`MOVEMENTRAG_WORK`, `OVERLAY_TEMPLATE`, `OS_IMAGE`) are explained in [docs/HPC.md](docs/HPC.md).
 
 ## Folder layout
 
@@ -103,7 +111,9 @@ Keep keys in environment variables or a `.env` file (git-ignored), never in the 
 |---|---|
 | `notes/` | The knowledge base: 82 notes in 15 topic folders. The only folder that gets chunked. |
 | `_rag/` | Pipeline, chat app, evaluation, vLLM script, question set, config. See [_rag/README.md](_rag/README.md). |
-| `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it all fits together), [EVALUATION.md](docs/EVALUATION.md) (strategies compared, recommended scorecard) and [CULTURETUBE.md](docs/CULTURETUBE.md) (video recommendations, citations, site ideas) |
+| `hpc/` | Slurm jobs and the Jupyter notebook for NYU HPC Cloud Bursting (setup, evaluation, chat on a GPU). See [docs/HPC.md](docs/HPC.md). |
+| `deploy/` | `build_space.sh`, which stages the chat website for Hugging Face Spaces. See [docs/DEPLOY.md](docs/DEPLOY.md). |
+| `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it all fits together), [EVALUATION.md](docs/EVALUATION.md) (strategies compared, recommended scorecard), [CULTURETUBE.md](docs/CULTURETUBE.md) (video recommendations, citations, site ideas), [HPC.md](docs/HPC.md), [DEPLOY.md](docs/DEPLOY.md), plus the talk drafts [ARTICLE.md](docs/ARTICLE.md) and [MOTIVATION_REPORT.md](docs/MOTIVATION_REPORT.md) |
 | `requirements.txt` | App, retrieval and evaluation dependencies (Mac or Linux) |
 | `requirements-vllm.txt` | The vLLM model server (Linux + NVIDIA only) |
 

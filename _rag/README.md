@@ -11,6 +11,7 @@ Everything that turns `notes/` into a chat assistant. All settings are in `rag_c
 | `rag.py` | The pipeline: follow-up rewrite → retrieval → prompt → Qwen3 via an OpenAI-compatible server → citations → video recommendations |
 | `app.py` | Gradio chat website |
 | `evaluate.py` | Layered evaluation (see `../docs/EVALUATION.md`) |
+| `audit_notes.py` | Maintenance tool: checks how each note was chunked (missing front matter or headings, tiny or oversized chunks, duplicates) and writes `notes_audit.md`. Run after `build_chunks.py`. |
 | `serve_vllm.sh` | Starts vLLM with Qwen3 on a Linux GPU machine |
 | `questions/` | The 100-question test set (`seed_questions.md` → `convert.py` → `seed_questions.jsonl`) and `FORMAT.md` |
 | `manual/` | Hand-made records loaded by the build: `quotes.jsonl`, `external_links.jsonl`, `people_profiles.jsonl` (+ its review list) |
