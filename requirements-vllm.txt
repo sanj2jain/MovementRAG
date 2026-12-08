@@ -1,0 +1,7 @@
+# Model server for a Linux machine with an NVIDIA GPU (CUDA 12.x). Not installable on macOS.
+#   python3 -m venv .venv-vllm && .venv-vllm/bin/pip install -r requirements-vllm.txt
+#   With the app in the same env:  pip install -c hpc/constraints.txt "vllm==0.11.0" -r requirements.txt
+#   ./_rag/serve_vllm.sh
+vllm>=0.9                       # needs --reasoning-parser qwen3 support
+transformers>=4.56,<5           # vLLM 0.11 uses tokenizer.all_special_tokens_extended, removed in transformers 5
+sentence-transformers>=3,<6     # 6.x requires transformers 5; same bge-small embeddings either way

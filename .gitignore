@@ -1,0 +1,13 @@
+.venv/
+.venv-vllm/
+__pycache__/
+.DS_Store
+.gradio/
+_rag/chroma_db/
+_rag/eval/
+_rag/feedback/
+_rag/questions/*.bak
+.env
+hpc/logs/*
+!hpc/logs/.gitkeep
+build/

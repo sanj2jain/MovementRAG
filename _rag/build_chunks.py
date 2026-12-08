@@ -1,25 +1,40 @@
 #!/usr/bin/env python3
-"""Build ChromaDB-ready chunks from the MovementRAG Obsidian vault.
+"""STEP 1 OF THE PIPELINE: turn the notes into "chunks" that a vector database can search.
 
-Reads   : vault notes (*.md), the Wikipedia cache, indian_dances.json, Word docs,
-          and hand-written records in _rag/manual/*.jsonl
-Writes  : _rag/chunks.jsonl  -- one {"id", "document", "metadata"} object per line
+Why chunks? A language model can only read a limited amount of text per question, and search
+works best on short, focused passages. So every note is cut into pieces of at most ~250 words,
+following its headings, and each piece gets a label ("Kathak > Taal Theory") plus metadata
+(topic flags, people mentioned, source file, URL) that the app can filter on later.
+
+Reads   : notes/**/*.md, the Wikipedia cache (_rag/external/wikipedia_topics.json),
+          _rag/external/indian_dances.json, and hand-written records in _rag/manual/*.jsonl
+Writes  : _rag/chunks.jsonl, one {"id", "document", "metadata"} object per line
 Usage   : python3 _rag/build_chunks.py
-Settings: _rag/rag_config.toml (topics, people, doc types, chunk size)
+Settings: _rag/rag_config.toml ([build] sizes, [sources], [doc_types], [people], [topics])
+Next    : python3 _rag/load_chroma.py  (embeds the chunks into ChromaDB)
 
-Every metadata value is a str / int / float / bool (never null or a list), which is
-what ChromaDB accepts, and every chunk carries the same keys so filters behave the same.
+One output line looks like:
+  {"id": "kathak__taal-theory-teentaal-the-16-beat-cycle__0",
+   "document": "Kathak > Taal Theory > Teentaal, The 16-Beat Cycle\\n\\nThe most common taal ...",
+   "metadata": {"source_file": "notes/indian-dance/Kathak.md", "topic_indian": true, ...}}
+
+Two rules keep ChromaDB happy: every metadata value is a str / int / float / bool (never None or
+a list), and every chunk has the same metadata keys, so filters like {"topic_indian": True} behave
+the same on every record. validate() at the bottom checks both.
+
+The chunk ID is built from the file name + heading path + a counter. Because of that, renaming a
+note or a heading changes the IDs, and the question set (_rag/questions) points at those IDs.
 """
 import fnmatch, json, re, subprocess, sys, tomllib, unicodedata
 from datetime import date
 from pathlib import Path
 
-RAG = Path(__file__).resolve().parent
-VAULT = RAG.parent
+RAG = Path(__file__).resolve().parent      # .../MovementRAG/_rag
+VAULT = RAG.parent                         # .../MovementRAG (all paths in the config are relative to this)
 CFG = tomllib.loads((RAG / "rag_config.toml").read_text())
-MAX_W = CFG["build"]["max_words"]
-MIN_W = CFG["build"]["min_words"]
-TOPICS = CFG["topics"]  # ordered as in the file
+MAX_W = CFG["build"]["max_words"]          # largest chunk body (words); ~250 words ≈ 330 tokens
+MIN_W = CFG["build"]["min_words"]          # smaller pieces get merged into a neighbour
+TOPICS = CFG["topics"]  # ordered as in the file; the first matching topic becomes "primary_topic"
 
 
 # ------------------------------------------------------------------ helpers
@@ -28,21 +43,29 @@ def words(s):
 
 
 def slug(s, n=60):
-    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    """'Teentaal, The 16-Beat Cycle' -> 'teentaal-the-16-beat-cycle' (used inside chunk IDs)."""
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()   # drop accents: Limón -> Limon
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:n] or "x"
 
 
 def match_any(path, globs):
+    """True if a vault-relative path matches any glob, e.g. "notes/waacking/**"."""
     return any(fnmatch.fnmatch(path, g) for g in globs)
 
 
 def note_title(rel):
+    """Fallback title from the file name; leading numbers/underscores ("00_", "_04 ") are dropped."""
     stem = Path(rel).stem
     return re.sub(r"^[_\d]+[_ ]*", "", stem).strip() or stem
 
 
 def parse_frontmatter(text):
-    text = text.lstrip("﻿")
+    """Split the '---' block at the top of a note from its body.
+
+    Returns (fields, tags, body). Only the simple `key: value` form used in these notes is parsed;
+    tags are written as `tags: [kathak, indian-dance]`.
+    """
+    text = text.lstrip("﻿")            # some notes start with an invisible byte-order mark
     fm = {}
     if text.startswith("---"):
         end = text.find("\n---", 3)
@@ -56,11 +79,16 @@ def parse_frontmatter(text):
     return fm, tags, text
 
 
+# [[Note]], [[Note|shown text]], [[Note#Heading|shown text]] and ![[embeds]]
 WIKILINK = re.compile(r"!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")
 
 
 def clean(text):
-    """Strip Obsidian/markdown syntax that adds noise to embeddings. Returns (text, links)."""
+    """Strip Obsidian/markdown syntax that adds noise to embeddings. Returns (text, links).
+
+    "See [[Kathak|the Kathak note]]" becomes "See the Kathak note", and "Kathak" is returned in
+    `links` so the chunk still records which notes it pointed to.
+    """
     links = []
 
     def repl(m):
@@ -68,7 +96,7 @@ def clean(text):
         return (m.group(2) or m.group(1)).strip()
 
     text = WIKILINK.sub(repl, text)
-    text = re.sub(r"\*\*|__", "", text)
+    text = re.sub(r"\*\*|__", "", text)                              # bold markers
     text = re.sub(r"^\s*-{3,}\s*$", "", text, flags=re.M)          # horizontal rules
     text = re.sub(r"^\s*\|?\s*:?-{3,}.*$", "", text, flags=re.M)    # table separator rows
     text = re.sub(r"[ \t]+\n", "\n", text)
@@ -77,6 +105,7 @@ def clean(text):
 
 
 def updated_for(rel, fm):
+    """Date a note was last updated: front matter `updated:`, else a date in the file name, else mtime."""
     if fm.get("updated"):
         return fm["updated"]
     m = re.search(r"(20\d\d)[_-](\d\d)[_-](\d\d)", rel)
@@ -86,8 +115,13 @@ def updated_for(rel, fm):
 
 
 # ------------------------------------------------------------------ people
+# Each chunk gets a "people" field listing the people it mentions, so you can filter or analyse
+# by person later. Names come from [people].aliases in the config, person notes, and the
+# Notable Pioneers tables.
+
 def build_people(table_names):
-    canon = {}  # surface form -> canonical name
+    """Return (canon, rx): canon maps every spelling to one canonical name; rx finds them in text."""
+    canon = {}  # surface form -> canonical name, e.g. "Michaelangelo" -> "Michael Don Harris"
     for name, aliases in CFG["people"]["aliases"].items():
         canon[name] = name
         for a in aliases:
@@ -99,6 +133,7 @@ def build_people(table_names):
     for name in table_names:          # only multi-word names, to avoid false hits
         if len(name.split()) >= 2:
             canon.setdefault(name, name)
+    # longest forms first, so "Martha Graham" wins over "Graham"
     forms = sorted(canon, key=len, reverse=True)
     rx = re.compile(r"(?<![\w@])(" + "|".join(re.escape(f) for f in forms) + r")(?!\w)")
     return canon, rx
@@ -114,6 +149,10 @@ def find_people(text, canon, rx):
 
 
 # ------------------------------------------------------------------ topics
+# A chunk can belong to several topics. A note gets a topic if its front-matter tags or its path
+# match the topic's `tags` / `files` in the config; a single section can also get a topic from its
+# heading (e.g. a "Popping" heading inside a general note gets street_styles).
+
 def note_topics(rel, tags):
     found = []
     for name, t in TOPICS.items():
@@ -128,6 +167,11 @@ def heading_topics(section):
 
 
 def topic_fields(topics):
+    """Topic metadata: "topics" (comma list), "primary_topic", and one true/false flag per topic.
+
+    The flags exist because ChromaDB filters can't search inside a comma-separated string, but
+    they can test {"topic_waacking": True}. The chat's topic dropdown uses exactly this.
+    """
     topics = [t for t in TOPICS if t in topics]  # config order, deduped
     meta = {"topics": ",".join(topics), "primary_topic": topics[0] if topics else "general"}
     for name in TOPICS:
@@ -136,6 +180,12 @@ def topic_fields(topics):
 
 
 # ------------------------------------------------------------------ splitting
+# How a note becomes chunks:
+#   1. sections()        cut the body at markdown headings, remembering the heading path
+#   2. section_chunks()  keep a whole top-level section together if it fits in MAX_W words,
+#                        otherwise split per sub-section, and pack() long text by paragraphs
+#   3.                   merge pieces smaller than MIN_W into a neighbour (tiny chunks search badly)
+
 def paragraphs(text):
     """Blank-line separated blocks; tables and lists stay together."""
     return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
@@ -145,7 +195,7 @@ def split_long_block(block):
     """Split one block that is over MAX_W: tables by rows (header repeated), else by lines."""
     lines = block.splitlines()
     is_table = sum(l.lstrip().startswith("|") for l in lines) >= len(lines) * 0.6
-    head = lines[:1] if is_table else []
+    head = lines[:1] if is_table else []          # repeat a table's header row in every piece
     body = lines[1:] if is_table else lines
     out, cur = [], []
     for line in body:
@@ -168,7 +218,8 @@ def split_long_block(block):
 
 
 def pack(text):
-    """Greedy-pack paragraphs into pieces of at most MAX_W words."""
+    """Greedy-pack paragraphs into pieces of at most MAX_W words (never splitting a paragraph
+    unless that paragraph alone is too long)."""
     pieces, cur = [], []
     for p in paragraphs(text):
         blocks = split_long_block(p) if words(p) > MAX_W else [p]
@@ -182,11 +233,15 @@ def pack(text):
     return pieces
 
 
-HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")      # "## Taal Theory" -> level 2, "Taal Theory"
 
 
 def sections(body):
-    """Yield (level, heading_path, text) for every heading block in reading order."""
+    """Return (level, heading_path, text) for every heading block in reading order.
+
+    heading_path joins the open headings: a "### Teentaal" under "## Taal Theory" gives
+    "Taal Theory > Teentaal". Lines inside ``` code fences are never treated as headings.
+    """
     path, out, buf, level = [], [], [], 0
     in_code = False
 
@@ -202,6 +257,7 @@ def sections(body):
             flush()
             buf = []
             level = len(m.group(1))
+            # close any headings at the same or deeper level, then open this one
             path = [(l, h) for l, h in path if l < level] + [(level, m.group(2).strip())]
         else:
             buf.append(line)
@@ -210,12 +266,12 @@ def sections(body):
 
 
 def section_chunks(body):
-    """Return [(section_path, text)] following the chunking rules."""
+    """Return [(section_path, text)] following the chunking rules described above."""
     secs = sections(body)
     if not secs:
         return []
     levels = sorted({l for l, _, _ in secs if l > 0})
-    top = levels[0] if levels else 0
+    top = levels[0] if levels else 0              # usually 2 ("##"), since "#" is the title
 
     # group blocks under each top-level heading
     groups = []
@@ -225,6 +281,7 @@ def section_chunks(body):
         else:
             groups[-1].append((lvl, path, text))
 
+    # a whole top-level section becomes one chunk if it fits; otherwise one or more per sub-section
     raw = []
     for g in groups:
         top_path = g[0][1]
@@ -271,12 +328,15 @@ def section_chunks(body):
 
 
 # ------------------------------------------------------------------ records
+# Every chunk starts from these defaults, so all records share the same metadata keys.
 BASE_KEYS = dict(source_file="", title="", section="", chunk_index=0, doc_type="",
                  source_kind="", tags="", people="", links="", person_name="",
                  region="", url="", updated="", word_count=0)
 
 
 class Builder:
+    """Collects chunk records and gives each a unique ID: <id_base>__<n> (n counts from 0)."""
+
     def __init__(self):
         self.records, self.ids = [], {}
 
@@ -286,6 +346,8 @@ class Builder:
             return
         n = self.ids.get(id_base, 0)
         self.ids[id_base] = n + 1
+        # The header ("Title > Section") is part of the embedded text: it tells the search what
+        # the passage is about even when the body never repeats the note's name.
         doc = f"{header}\n\n{body}" if header else body
         m = {**BASE_KEYS, **meta, **topic_fields(topics)}
         m["chunk_index"] = n
@@ -294,15 +356,15 @@ class Builder:
 
 
 def table_rows(text):
-    """Parse markdown tables -> list of (header_cells, row_cells, raw_line)."""
+    """Parse markdown tables -> list of (header_cells, row_cells)."""
     rows, header = [], None
     for line in text.splitlines():
         s = line.strip()
         if not s.startswith("|"):
-            header = None
+            header = None                       # a non-table line ends the current table
             continue
         cells = [c.strip() for c in s.strip("|").split("|")]
-        if re.fullmatch(r"[\s:|-]+", s):
+        if re.fullmatch(r"[\s:|-]+", s):        # the |---|---| separator row
             continue
         if header is None:
             header = cells
@@ -316,22 +378,24 @@ def strip_md(s):
 
 
 def build_notes(b, canon, rx):
+    """Chunk every note in the vault that isn't excluded in [sources].exclude."""
     excl = CFG["sources"]["exclude"]
     dt = CFG["doc_types"]
     file_people = CFG["people"]["file_people"]
     for path in sorted(VAULT.rglob("*.md")):
-        rel = path.relative_to(VAULT).as_posix()
+        rel = path.relative_to(VAULT).as_posix()        # e.g. "notes/indian-dance/Kathak.md"
         if match_any(rel, excl):
             continue
         raw = path.read_text(encoding="utf-8", errors="replace")
         fm, tags, body = parse_frontmatter(raw)
-        if words(body) < 10:
+        if words(body) < 10:                             # skip empty stubs
             continue
         title = note_title(rel)
         h1 = re.search(r"^#\s+(.+)$", body, re.M)
-        if h1 and body[:h1.start()].strip() == "":
+        if h1 and body[:h1.start()].strip() == "":       # a leading "# Title" overrides the file name
             title = h1.group(1).strip()
             body = body[h1.end():]
+        # doc_type lets the app/eval tell kinds of text apart (person notes, step lists, references…)
         if rel in dt["person_files"]:
             doc_type = "person"
         elif rel in dt["step_list_files"]:
@@ -345,11 +409,12 @@ def build_notes(b, canon, rx):
                     source_kind="curated_note" if tags else "raw_note",
                     tags=",".join(tags), person_name=person, updated=updated_for(rel, fm))
         ntopics = note_topics(rel, tags)
-        row_mode = rel in dt["table_row_files"]
+        row_mode = rel in dt["table_row_files"]          # Notable Pioneers: one chunk per table row
 
         for sec, text in section_chunks(body):
             if row_mode and table_rows(text):
-                # emit each table row as its own chunk, keep the non-table text as reference
+                # emit each table row as its own chunk ("Name: Katherine Dunham; Contribution: ..."),
+                # so a question about one pioneer retrieves exactly that row
                 for header, cells in table_rows(text):
                     name = strip_md(cells[0])
                     if not name or name.lower() == header[0].lower():
@@ -364,6 +429,7 @@ def build_notes(b, canon, rx):
                            "people": ",".join(find_people(hdr + " " + txt, canon, rx)),
                            "links": ",".join(dict.fromkeys(links))},
                           ntopics + heading_topics(sec))
+                # keep the non-table text of the section as a normal chunk
                 text = "\n".join(l for l in text.splitlines() if not l.strip().startswith("|"))
             if words(clean(text)[0]) < 5:
                 continue
@@ -382,6 +448,7 @@ def build_notes(b, canon, rx):
 
 
 def add_external(b, canon, rx, key, title, header, text, url, topics, region="", source_file="wikipedia"):
+    """Add text that isn't a note (a Wikipedia abstract, a Word document) as reference chunks."""
     text = text.strip()
     for piece in pack(text) if words(text) > MAX_W else [text]:
         b.add(f"wiki__{slug(key)}" if source_file in ("wikipedia", "indian_dances.json") else f"ext__{slug(key)}",
@@ -394,13 +461,18 @@ def add_external(b, canon, rx, key, title, header, text, url, topics, region="",
 
 
 def build_external(b, canon, rx):
+    """Everything that isn't a note: Wikipedia abstracts, Indian dance list, Word docs, manual records."""
     src = CFG["sources"]
-    seen = {}
+    seen = {}   # url -> (title, abstract, topics, region); dedupes pages that appear in two sources
+
+    # 1. Wikipedia lead sections fetched by fetch_wikipedia.py (titles listed per topic in the config)
     cache = VAULT / src["wikipedia_cache"]
     if cache.exists():
         for q, e in json.loads(cache.read_text()).items():
             if e.get("status") == "ok":
                 seen[e["url"]] = (e["title"], e["abstract"], set(e["topics"]), "")
+
+    # 2. the Indian dances list (Wikipedia abstracts per dance, with region)
     dances = VAULT / src["indian_dances"]
     if dances.exists():
         for d in json.loads(dances.read_text())["dances"]:
@@ -417,6 +489,7 @@ def build_external(b, canon, rx):
         header = f"{title} (Wikipedia)" + (f" — {region}" if region else "")
         add_external(b, canon, rx, title, title, header, abstract, url, topics, region)
 
+    # 3. Word documents listed in [sources].word_docs (converted with macOS `textutil`)
     for doc in src.get("word_docs", []):
         p = VAULT / doc
         if not p.exists():
@@ -431,7 +504,8 @@ def build_external(b, canon, rx):
         title = Path(doc).stem
         add_external(b, canon, rx, title, title, title, txt, "", note_topics(doc, []), source_file=doc)
 
-    # hand-written records: one JSON object per line in _rag/manual/*.jsonl
+    # 4. hand-written records: one JSON object per line in _rag/manual/*.jsonl
+    #    (quotes.jsonl, external_links.jsonl, people_profiles.jsonl …). Only "text" is required.
     for f in sorted((VAULT / src["manual_dir"]).glob("*.jsonl")):
         for n, line in enumerate(f.read_text().splitlines(), 1):
             if not line.strip():
@@ -458,6 +532,7 @@ def build_external(b, canon, rx):
 
 # ------------------------------------------------------------------ main
 def validate(records):
+    """Fail loudly on anything ChromaDB would reject or that would make filters inconsistent."""
     ids = [r["id"] for r in records]
     assert len(ids) == len(set(ids)), "duplicate ids"
     keys = None
@@ -487,8 +562,8 @@ def main():
     canon, rx = build_people(table_names)
 
     b = Builder()
-    build_notes(b, canon, rx)
-    build_external(b, canon, rx)
+    build_notes(b, canon, rx)        # notes/ → chunks
+    build_external(b, canon, rx)     # Wikipedia, manual records … → chunks
     validate(b.records)
 
     out = VAULT / CFG["build"]["output"]
@@ -496,6 +571,7 @@ def main():
         for r in b.records:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
 
+    # a short report so you can spot problems (e.g. a topic with 0 chunks, giant chunks)
     from collections import Counter
     m = [r["metadata"] for r in b.records]
     print(f"{len(b.records)} chunks -> {out.relative_to(VAULT)}")

@@ -1,18 +1,113 @@
 # MovementRAG
 
-A knowledge base on dance and movement: styles, history, theory, technique, the body and teaching.
-Start with [Movement Overview](notes/philosophy/Movement%20Overview.md) for a map of every area.
+A chat assistant for dance and movement knowledge. It answers from a curated knowledge base of 82 notes (styles, history, technique, theory, the body, teaching), cites its sources, says so when the notes don't cover something, and recommends videos from [CultureTube](https://culturetube.org/). It runs entirely on open-weights models: Qwen3-8B through Ollama on a Mac now, and vLLM on a GPU server later.
 
-## Layout
+```
+question ─► rewrite follow-ups ─► ChromaDB "movement" (notes, Wikipedia, profiles)
+         ─► top 6 numbered sources ─► Qwen3-8B (Ollama / vLLM, OpenAI-compatible API)
+         ─► cited answer  +  ChromaDB "culturetube" ─► 3 recommended videos  ─► Gradio chat
+```
 
-| Folder | What's in it |
+**New to the code?** Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It covers how a question travels through the system, what each file does, the key concepts, Ollama vs vLLM, and where to change what. Every script opens with a comment saying which pipeline step it is.
+
+## Status
+
+### Done
+
+| Area | State |
 |---|---|
-| `notes/` | The knowledge base: 82 notes in 15 topic folders (below). This is the only folder the RAG reads. |
-| `_rag/` | Chunking, ChromaDB loading, Wikipedia cache and the Q&A question set (`_rag/questions/`). See `_rag/README.md`. |
-| `library/` | Reference books and documents (EPUBs, Word doc). Not chunked. |
-| `_archive/original-vault/` | The original notes before the rewrite. Not chunked; safe to delete once you no longer need it. |
+| Knowledge base | 82 rewritten notes in 15 topic folders under `notes/`, in a neutral informational voice, with personal information removed |
+| Chunking | `build_chunks.py` → 1,595 chunks: notes, 242 Wikipedia abstracts, 175 people/organisation profiles with Instagram and Wikipedia links |
+| Vector database | ChromaDB with `bge-small` embeddings: `movement` (1,595 chunks) and `culturetube` (6,723 videos) |
+| Question set | 100 approved questions with reference answers, key points and gold chunk IDs (`_rag/questions/`) |
+| RAG pipeline | `_rag/rag.py`: follow-up rewriting, topic filters, numbered sources, Qwen3 with thinking switched off for chat, streaming, citation parsing |
+| Chat website | `_rag/app.py` (Gradio 6): streaming answers, sources under each answer, CultureTube videos, topic filter, saved chat history, 👍/👎 feedback, optional login |
+| vLLM | `_rag/serve_vllm.sh` for Qwen3-8B (and Qwen3-32B as judge). Switching servers is one setting. |
+| Evaluation | `_rag/evaluate.py`, a 4-layer scorecard (retrieval, citations, LLM judge, human calibration). Comparison of strategies in [docs/EVALUATION.md](docs/EVALUATION.md). |
+| Retrieval baseline | hit@6 = 1.00, recall@6 = 0.97, MRR = 0.87 on the 90 answerable questions |
 
-## Topic folders in `notes/`
+### To do, in order
+
+1. **First full evaluation.** Install Ollama, `ollama pull qwen3:8b`, then run `python3 _rag/evaluate.py --human-sample 20`. Read `report.md`, label the 20 sampled rows, and run `--agreement` to see how far the judge can be trusted.
+2. **Fix what the scorecard shows.** Tune the system prompt, `k` and `max_distance` in `rag_config.toml`, or add missing notes. Re-run after each change, and keep a change only if no layer gets worse.
+3. **Grow the test set.** Add ~10 each of false-premise, partial and unanswerable questions, 20–30 questions in casual wording, and 10–15 multi-turn conversations. Freeze ~30 questions as a held-out split before any training.
+4. **Run on NYU HPC Cloud Bursting.** `hpc/` has Slurm jobs for setup, the full evaluation with vLLM + a Qwen3-32B judge, and the chat app on a GPU, all driven from the Jupyter notebook `hpc/MovementRAG.ipynb`. See [docs/HPC.md](docs/HPC.md).
+5. **Deploy on a GPU.** Run vLLM + `app.py` on a Linux machine with an NVIDIA GPU (≥ 24 GB). Add `APP_USERNAME`/`APP_PASSWORD`, put it behind HTTPS (for example a reverse proxy at `chat.culturetube.org`), and serve Qwen3-32B as the judge.
+6. **Optional fine-tuning.** Write the generator for `sft.jsonl`/`dpo.jsonl` (FORMAT.md section 4; not built yet), train a LoRA on Qwen3-8B with TRL, compare it with the base model using `evaluate.py` plus pairwise A/B, and serve the adapter with vLLM `--enable-lora`.
+7. **CultureTube integration, next steps.** Add `v=<id>` video deep links to the site, embed the chat on topic pages, and index transcripts so videos become citable with timestamps ([docs/CULTURETUBE.md](docs/CULTURETUBE.md)).
+8. **Housekeeping.** `git init` (a `.gitignore` is ready) and back up `notes/`, `_rag/questions/` and `_rag/manual/`, which are the only hand-made data.
+
+## Quick start (Mac)
+
+```bash
+cd ~/Documents/MovementRAG
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # already done once
+source .venv/bin/activate
+
+# 1. Vector database (≈45 s; rerun after editing notes or the CultureTube catalog)
+python3 _rag/build_chunks.py
+python3 _rag/load_chroma.py
+
+# 2. The model (once): install Ollama from ollama.com, then
+ollama pull qwen3:8b
+
+# 3. Chat website → http://127.0.0.1:7860
+python3 _rag/app.py
+
+# 4. Evaluation
+python3 _rag/evaluate.py --retrieval-only       # no model needed
+python3 _rag/evaluate.py                        # full scorecard → _rag/eval/<timestamp>/report.md
+```
+
+Quick check from the terminal: `python3 _rag/rag.py "what is the ginga in capoeira?"`.
+
+## Putting it online
+
+The chat website runs on a free Hugging Face Space and calls a hosted Qwen3-8B API. See [docs/DEPLOY.md](docs/DEPLOY.md):
+
+```bash
+./deploy/build_space.sh
+.venv/bin/hf upload <your-username>/<space-name> build/space . --repo-type space
+```
+
+## Moving to vLLM (Linux + NVIDIA GPU)
+
+On NYU HPC Cloud Bursting (the course's cluster), use the ready-made jobs in `hpc/` instead: [docs/HPC.md](docs/HPC.md).
+
+```bash
+pip install -r requirements-vllm.txt
+./_rag/serve_vllm.sh                                   # Qwen/Qwen3-8B on :8000  (QUANT=fp8 for ~12 GB GPUs)
+MODEL=Qwen/Qwen3-32B PORT=8001 QUANT=fp8 ./_rag/serve_vllm.sh   # optional stronger judge
+
+LLM_BASE_URL=http://<host>:8000/v1 LLM_MODEL=Qwen/Qwen3-8B python3 _rag/app.py --host 0.0.0.0
+JUDGE_BASE_URL=http://<host>:8001/v1 JUDGE_MODEL=Qwen/Qwen3-32B python3 _rag/evaluate.py --workers 8
+```
+
+Every script talks to an OpenAI-compatible endpoint, so Ollama, vLLM, llama.cpp and MLX servers are interchangeable. Set them with environment variables (above) or permanently in `[llm]` / `[judge]` in `_rag/rag_config.toml`.
+
+## Credentials
+
+| What | When you need it |
+|---|---|
+| Nothing | Building chunks, ChromaDB, embeddings, Wikipedia, the chat app and evaluation with Ollama on the Mac |
+| `LLM_API_KEY` | Only if your vLLM server is reachable from the internet. The same value is used by `serve_vllm.sh` (`--api-key`) and the app. |
+| `APP_USERNAME`, `APP_PASSWORD` | Optional login for the chat website |
+| Hugging Face token (`HF_TOKEN`) | Only for gated models (Llama, Gemma) or uploading datasets. Qwen3 doesn't need one. |
+| GPU cloud account | When you move to vLLM, unless you have your own NVIDIA machine |
+
+Keep keys in environment variables or a `.env` file (git-ignored), never in the scripts.
+
+## Folder layout
+
+| Folder | Contents |
+|---|---|
+| `notes/` | The knowledge base: 82 notes in 15 topic folders. The only folder that gets chunked. |
+| `_rag/` | Pipeline, chat app, evaluation, vLLM script, question set, config. See [_rag/README.md](_rag/README.md). |
+| `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it all fits together), [EVALUATION.md](docs/EVALUATION.md) (strategies compared, recommended scorecard) and [CULTURETUBE.md](docs/CULTURETUBE.md) (video recommendations, citations, site ideas) |
+| `requirements.txt` | App, retrieval and evaluation dependencies (Mac or Linux) |
+| `requirements-vllm.txt` | The vLLM model server (Linux + NVIDIA only) |
+
+### Topic folders in `notes/`
 
 | Folder | Notes |
 |---|---|
@@ -33,7 +128,6 @@ Start with [Movement Overview](notes/philosophy/Movement%20Overview.md) for a ma
 
 ## Conventions
 
-- Each note starts with front matter (`tags`, `updated`) and a one-paragraph introduction.
-- Notes are written in a neutral, informational voice. Teachers' and pioneers' words are kept as attributed quotes.
+- Each note starts with front matter (`tags`, `updated`) and a one-paragraph introduction, and is written in a neutral, informational voice. Teachers' and pioneers' words are kept as attributed quotes.
 - Links use Obsidian `[[Note Title]]` syntax.
-- After editing notes, rebuild the RAG: `python3 _rag/build_chunks.py && python3 _rag/load_chroma.py`.
+- After editing notes: `python3 _rag/build_chunks.py && python3 _rag/load_chroma.py && python3 _rag/evaluate.py --retrieval-only`.

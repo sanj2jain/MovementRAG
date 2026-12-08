@@ -1,0 +1,235 @@
+/* MovementRAG chat: a clean assistant-style layout.
+   One centred reading column, plain-text answers (no bubble), user messages in a soft grey pill on
+   the right, a rounded composer, suggestion cards on the empty screen. Loaded by app.py (css_paths).
+   Gradio's own class names (.message-row, .bot, .user …) can change between versions: if an
+   upgrade breaks the look, compare with the chatbot CSS in gradio/templates/frontend/assets. */
+
+:root {
+  --mr-bg: #ffffff;
+  --mr-surface: #f4f4f4;        /* user pill, composer, cards */
+  --mr-surface-hover: #ececec;
+  --mr-text: #0d0d0d;
+  --mr-muted: #6b6b6b;
+  --mr-line: #e5e5e5;
+  --mr-accent: #0d0d0d;         /* send button */
+  --mr-accent-text: #ffffff;
+  --mr-column: 768px;
+}
+.dark {
+  --mr-bg: #212121;
+  --mr-surface: #303030;
+  --mr-surface-hover: #3a3a3a;
+  --mr-text: #ececec;
+  --mr-muted: #a3a3a3;
+  --mr-line: #3a3a3a;
+  --mr-accent: #ececec;
+  --mr-accent-text: #0d0d0d;
+}
+
+/* ---------- page ---------- */
+body, gradio-app, .gradio-container, .main {
+  background: var(--mr-bg) !important;
+  color: var(--mr-text);
+}
+.gradio-container { max-width: none !important; padding: 0 !important; }
+.gradio-container .main > .wrap { padding: 0 !important; max-width: none !important; }
+.gradio-container .main.fillable, .gradio-container .main.app { padding: 0 !important; }
+
+/* composer: drop the grey group box Gradio draws around the input, keep only the pill */
+.gradio-container .gr-group:has(#mr-input), .gradio-container .gr-group:has(#mr-input) .styler,
+.gradio-container .gr-group:has(#mr-input) .row, .gradio-container .gr-group:has(#mr-input) .form {
+  background: transparent !important; border: none !important; box-shadow: none !important;
+}
+.gradio-container .contain { max-width: none !important; width: 100%; padding: 0 !important; margin: 0 !important; }
+footer { display: none !important; }
+
+/* ChatInterface builds:  column > [title, description, row > [history column, chat column]]
+   The selectors find those pieces by the chat box they contain (:has), because Gradio rewrites the
+   start of custom selectors (it prefixes everything inside @media), so paths from .contain break. */
+.column:has(> .row > .column > #mr-chat) { position: relative; gap: 0 !important; }
+.row:has(> .column > #mr-chat) { gap: 0 !important; min-height: 100vh; flex-wrap: nowrap !important; }
+
+/* sidebar: history + "New chat" (title and description are moved up into it) */
+.row:has(> .column > #mr-chat) > .column:first-child {
+  flex: 0 0 260px !important;
+  max-width: 260px; min-width: 260px !important;
+  background: var(--mr-surface);
+  padding: 112px 12px 12px !important;
+  gap: 8px !important;
+}
+.row:has(> .column > #mr-chat) > .column:first-child > button {
+  background: transparent !important;
+  color: var(--mr-text) !important;
+  border: 1px solid var(--mr-line) !important;
+  box-shadow: none !important;
+  justify-content: flex-start !important;
+  font-weight: 500 !important;
+}
+.row:has(> .column > #mr-chat) > .column:first-child > button:hover { background: var(--mr-surface-hover) !important; }
+/* the button icon takes the primary-button text colour (white / near-black): flip it to match */
+.row:has(> .column > #mr-chat) > .column:first-child > button img { filter: invert(1); }
+
+/* title + description sit at the top of the sidebar */
+.column:has(> .row > .column > #mr-chat) > .block {
+  position: absolute !important;
+  left: 12px; width: 236px !important;
+  z-index: 2; padding: 0 !important; margin: 0 !important;
+}
+.column:has(> .row > .column > #mr-chat) > .block:nth-of-type(1) { top: 18px; }
+.column:has(> .row > .column > #mr-chat) > .block:nth-of-type(2) { top: 50px; }
+.gradio-container h1 {
+  font-size: 17px !important; font-weight: 600 !important;
+  text-align: left !important; margin: 0 !important; color: var(--mr-text);
+}
+.column:has(> .row > .column > #mr-chat) > .block:nth-of-type(2) p {
+  font-size: 12px !important; line-height: 1.45; color: var(--mr-muted) !important; margin: 0 !important;
+}
+
+/* main area: everything inside the chat column shares one centred reading width */
+.row:has(> .column > #mr-chat) > .column:last-child {
+  flex: 1 1 auto !important; min-width: 0 !important;
+  padding: 12px 16px 8px !important;
+}
+.row:has(> .column > #mr-chat) > .column:last-child > * {
+  width: 100%; max-width: var(--mr-column); margin-left: auto !important; margin-right: auto !important;
+}
+
+/* ---------- chat area ---------- */
+#mr-chat, #mr-chat > div, #mr-chat .bubble-wrap {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+#mr-chat .bubble-wrap { padding-top: 8px; }
+#mr-chat .message-row { margin: 10px 0 !important; max-width: 100% !important; }
+
+/* assistant: plain text across the column, no bubble */
+#mr-chat .bot {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 4px 0 !important;
+}
+#mr-chat .bot-row { max-width: 100% !important; width: 100%; }
+
+/* user: grey rounded pill on the right */
+#mr-chat .user {
+  background: var(--mr-surface) !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 22px !important;
+  padding: 10px 18px !important;
+  max-width: 75%;
+  margin-left: auto;
+}
+#mr-chat .user-row { justify-content: flex-end; }
+
+#mr-chat .prose, #mr-chat .message .prose {
+  font-size: 15.5px !important;
+  line-height: 1.7;
+  color: var(--mr-text);
+}
+#mr-chat .prose p { margin: 0 0 12px; }
+
+/* sources + videos block under an answer (everything after the ─── line) */
+#mr-chat .bot .prose hr { border: none; border-top: 1px solid var(--mr-line); margin: 18px 0 12px; }
+#mr-chat .bot .prose ol, #mr-chat .bot .prose ul { font-size: 13.5px; color: var(--mr-muted); }
+#mr-chat .bot .prose a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+#mr-chat .bot .prose code { font-size: 12px; background: var(--mr-surface); border-radius: 6px; padding: 1px 5px; }
+
+/* hover actions (copy, like/dislike, retry): quiet until hovered */
+#mr-chat .message-buttons-left, #mr-chat .message-buttons-right,
+#mr-chat .icon-button-wrapper { opacity: .55; box-shadow: none !important; background: transparent !important; border: none !important; }
+#mr-chat .message-row:hover .icon-button-wrapper { opacity: 1; }
+
+/* empty screen: big friendly prompt in the middle */
+#mr-chat .placeholder-content, #mr-chat .placeholder { color: var(--mr-text); }
+#mr-chat .placeholder h2 { font-size: 28px; font-weight: 600; margin: 0 0 6px; text-align: center; }
+#mr-chat .placeholder p { color: var(--mr-muted); text-align: center; font-size: 14px; }
+
+/* suggestion cards */
+#mr-chat .examples { gap: 10px !important; }
+#mr-chat .example {
+  background: transparent !important;
+  border: 1px solid var(--mr-line) !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+  padding: 12px 14px !important;
+  text-align: left;
+  color: var(--mr-muted);
+  font-size: 13.5px;
+  transition: background .15s;
+}
+#mr-chat .example:hover { background: var(--mr-surface) !important; color: var(--mr-text); }
+
+/* ---------- composer ---------- */
+#mr-input {
+  background: var(--mr-surface) !important;
+  border: 1px solid var(--mr-line) !important;
+  border-radius: 28px !important;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .06) !important;
+  padding: 6px 8px 6px 18px !important;
+  margin-bottom: 6px;
+}
+#mr-input textarea {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  font-size: 15.5px !important;
+  color: var(--mr-text) !important;
+  padding: 8px 0 !important;
+}
+#mr-input textarea::placeholder { color: var(--mr-muted); }
+#mr-input .submit-button, #mr-input .stop-button, #mr-input button[aria-label*="ubmit"] {
+  background: var(--mr-accent) !important;
+  color: var(--mr-accent-text) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  width: 36px !important; height: 36px !important; min-width: 36px !important;
+}
+#mr-input .submit-button svg, #mr-input .stop-button svg { fill: currentColor; color: inherit; }
+#mr-input .submit-button:disabled { opacity: .3; }
+
+/* small print under the composer */
+#mr-footnote p { font-size: 11.5px; color: var(--mr-muted); text-align: center; margin: 0 0 10px; }
+
+/* options accordion: a slim, unobtrusive row */
+.gradio-container .contain .accordion, .gradio-container .contain details {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.gradio-container .contain .label-wrap span { font-size: 12.5px; color: var(--mr-muted); }
+
+/* saved chats in the sidebar: a plain left-aligned list, like a conversation history */
+.row:has(> .column > #mr-chat) > .column:first-child .block,
+.row:has(> .column > #mr-chat) > .column:first-child .table-wrap,
+.row:has(> .column > #mr-chat) > .column:first-child table,
+.row:has(> .column > #mr-chat) > .column:first-child tr,
+.row:has(> .column > #mr-chat) > .column:first-child td {
+  background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;
+}
+.row:has(> .column > #mr-chat) > .column:first-child td > * {
+  text-align: left !important; justify-content: flex-start !important;
+  font-size: 13.5px; color: var(--mr-text); padding: 8px 10px !important; border-radius: 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+}
+.row:has(> .column > #mr-chat) > .column:first-child tr:hover td > * { background: var(--mr-surface-hover); }
+.row:has(> .column > #mr-chat) > .column:first-child .label { display: none; }
+
+/* history sidebar (save_history=True) */
+.sidebar { background: var(--mr-surface) !important; border-right: 1px solid var(--mr-line) !important; }
+.sidebar button { border-radius: 10px !important; }
+
+/* phones / narrow windows: no sidebar, the title goes back on top */
+@media (max-width: 800px) {
+  .row:has(> .column > #mr-chat) { flex-direction: column !important; min-height: 0; }
+  .row:has(> .column > #mr-chat) > .column:first-child {
+    flex: 0 0 auto !important; max-width: none; min-width: 0 !important; width: 100%;
+    background: transparent; padding: 4px 16px 0 !important; flex-direction: row !important;
+  }
+  .row:has(> .column > #mr-chat) > .column:first-child > .block { display: none !important; }
+  .column:has(> .row > .column > #mr-chat) > .block { position: static !important; width: auto !important; padding: 0 16px !important; }
+  .column:has(> .row > .column > #mr-chat) > .block:nth-of-type(1) { margin-top: 12px !important; }
+  #mr-chat .user { max-width: 88%; }
+}

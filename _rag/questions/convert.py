@@ -35,7 +35,12 @@ HERE = Path(__file__).parent
 MD = HERE / "seed_questions.md"
 JSONL = HERE / "seed_questions.jsonl"
 
-# Markdown table label -> (JSON key, kind)
+# Why two files? seed_questions.md is pleasant to read and edit by hand; seed_questions.jsonl
+# (one JSON object per line) is what scripts read, e.g. evaluate.py. This script converts between
+# them, so always edit the .md and then run `to-jsonl`.
+
+# Markdown table label -> (JSON key, kind). "kind" says how to read the cell: plain string,
+# yes/no boolean, or a comma-separated list of `backticked` values.
 FIELDS = [
     ("type", "question_type", "str"),
     ("difficulty", "difficulty", "str"),

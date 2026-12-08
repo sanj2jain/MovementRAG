@@ -1,0 +1,6 @@
+# MovementRAG: retrieval, chat app and evaluation (Mac or Linux)
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+chromadb>=1.0
+sentence-transformers>=3.0      # bge-small embeddings
+openai>=1.40                    # client for any OpenAI-compatible server: Ollama, vLLM, llama.cpp, MLX
+gradio>=6.0

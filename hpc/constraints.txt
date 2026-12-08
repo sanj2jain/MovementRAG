@@ -1,0 +1,19 @@
+# Version pins for the cluster's Conda env (setup.sbatch passes this file to pip with -c).
+# vLLM itself is pinned by VLLM_VERSION in hpc/common.sh (0.11.0).
+#
+# Resolved set (checked with a Linux / Python 3.12 dry run, Dec 2026):
+#   vllm 0.11.0 | torch 2.8.0 | transformers 4.57.6 | huggingface-hub 0.36.2 | sentence-transformers 5.7.0
+#   chromadb 1.5.9 | gradio 6.17.3 | Python 3.12
+#
+# transformers < 5: vLLM 0.11 calls tokenizer.all_special_tokens_extended, which transformers 5 removed
+#   (the eval crashed with "Qwen2Tokenizer has no attribute all_special_tokens_extended").
+transformers==4.57.6
+# sentence-transformers 6 requires transformers 5. 5.x embeds with the same bge-small model, so retrieval is unchanged.
+sentence-transformers==5.7.0
+# transformers 4.x needs huggingface-hub < 1.0.
+huggingface-hub==0.36.2
+# Same chromadb as the Mac (1.5.9), so the chroma_db built on the Mac opens on the cluster unchanged.
+chromadb==1.5.9
+# gradio 6.18+ needs huggingface-hub >= 1.16, which clashes with transformers 4. 6.17.3 is the newest that fits;
+# app.py was tested on it (UI builds, login works). The Mac can keep a newer gradio.
+gradio==6.17.3

@@ -1,5 +1,18 @@
-# MovementRAG -> ChromaDB build config
-# Edit this file, then run:  python3 _rag/fetch_wikipedia.py  &&  python3 _rag/build_chunks.py
+# MovementRAG settings: the one file every script reads.
+#
+# Map of this file
+#   [build] [sources] [doc_types] [people]   how notes become chunks        → build_chunks.py
+#   [topics.*]                                the topic flags + Wikipedia pages → build_chunks.py, fetch_wikipedia.py
+#   [embedding]                               which model turns text into vectors, where ChromaDB lives
+#   [retrieval]                               how many chunks the model reads per question
+#   [llm]                                     the answering model (Ollama now, vLLM later) + system prompt
+#   [judge]                                   the grading model used by evaluate.py
+#   [culturetube]                             video recommendations under each answer
+#   [app]                                     the Gradio website
+#
+# After editing [build]…[topics]: python3 _rag/build_chunks.py && python3 _rag/load_chroma.py
+# After editing [embedding].model: python3 _rag/load_chroma.py --reset
+# [retrieval] [llm] [judge] [culturetube] [app] take effect the next time you start app.py / evaluate.py.
 #
 # Adding a new style later = add a [topics.<name>] block below. Every chunk gets a
 # true/false field "topic_<name>" for every topic, so ChromaDB filters stay uniform.
@@ -13,7 +26,7 @@ output       = "_rag/chunks.jsonl"
 [sources]
 # Only notes/ is chunked; everything else at the vault root is skipped.
 exclude = [
-  "_rag/**", ".obsidian/**", ".claude/**", "library/**", "README.md",
+  "_rag/**", ".obsidian/**", ".claude/**", ".venv/**", "docs/**", "README.md",
 ]
 # Other files the build reads (relative to the vault).
 wikipedia_cache = "_rag/external/wikipedia_topics.json"   # written by fetch_wikipedia.py
@@ -141,3 +154,54 @@ tags = ["pedagogy", "teaching", "mentoring", "mentor", "transmission", "teacher"
 files = ["notes/pedagogy/**"]
 headings = ["teach", "mentor", "pedagog", "curriculum"]
 wikipedia = ["Mentorship", "Dance education"]
+
+# ---------------------------------------------------------------- serving (chat app + eval)
+# Every script reads these; switching Ollama (Mac) -> vLLM (GPU) only changes [llm] / [judge].
+
+[embedding]
+model = "bge"                    # default (all-MiniLM-L6-v2) | bge (BAAI/bge-small-en-v1.5) | any sentence-transformers id
+db    = "_rag/chroma_db"         # persistent ChromaDB folder (relative to the vault)
+
+[retrieval]
+k              = 6               # chunks sent to the model per question
+fetch_k        = 20              # candidates pulled before de-duplication
+max_distance   = 0.55            # cosine distance cut-off; weaker hits are dropped
+rewrite_followups = true         # rewrite "who renamed it?" into a standalone question before retrieval
+
+[llm]
+# Ollama on the Mac:  base_url = "http://localhost:11434/v1", model = "qwen3:8b"
+# vLLM on a GPU box:  base_url = "http://<host>:8000/v1",     model = "Qwen/Qwen3-8B"
+base_url         = "http://localhost:11434/v1"
+model            = "qwen3:8b"
+api_key_env      = "LLM_API_KEY" # env var holding the key; vLLM --api-key value, anything for Ollama
+temperature      = 0.3
+max_tokens       = 800
+disable_thinking = true          # Qwen3 hybrid models: skip the <think> phase for fast chat answers
+system_prompt    = """You answer questions about dance and movement using only the numbered sources.
+Start with the direct answer. Cite sources as [1], [2]. Keep it under 200 words.
+If the sources don't cover the question, say so plainly and don't guess."""
+# Baseline A for evaluate.py --no-retrieval: the same rules minus sources and citations.
+closed_book_prompt = """You answer questions about dance and movement. Start with the direct answer.
+Keep it under 200 words. If you don't know the answer, say so plainly and don't guess."""
+
+[judge]
+# Ideally a larger model than the one being judged (e.g. Qwen/Qwen3-32B on vLLM).
+base_url         = "http://localhost:11434/v1"
+model            = "qwen3:8b"
+api_key_env      = "LLM_API_KEY"
+temperature      = 0.0
+max_tokens       = 1200
+disable_thinking = false         # let the judge reason before it answers
+
+[culturetube]
+# Video recommendations shown under each chat answer.
+videos     = "../GitHub/CultureTube/data/videos.json"   # relative to the vault, or absolute
+site_url   = "https://culturetube.org/"                 # or http://localhost:8765/ while developing
+collection = "culturetube"
+k          = 3
+max_distance = 0.6
+
+[app]
+title = "MovementRAG"
+host  = "127.0.0.1"
+port  = 7860

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Audit chunks.jsonl and write _rag/notes_audit.md: which notes need cleaning, and why.
+"""MAINTENANCE TOOL: audit chunks.jsonl and write _rag/notes_audit.md: which notes need cleaning, and why.
+
+It looks at how each note was chunked and flags things that make retrieval worse:
+  - no front matter (no tags, so no topic flags)       - no ## headings (chunks get cut at random places)
+  - tiny chunks (< 25 words: too little to match on)   - long sections auto-split (add ### sub-headings)
+  - chunks that are mostly lists of links               - near-duplicate passages in two different notes
 
 Run after build_chunks.py:  python3 _rag/audit_notes.py
 Re-run after cleaning a note to watch its issues disappear.
@@ -19,6 +24,7 @@ URL = re.compile(r"https?://\S+")
 
 
 def shingles(text, k=8):
+    """All runs of k consecutive words. Two passages sharing many 8-word runs are near-copies."""
     w = re.findall(r"\w+", text.lower())
     return {" ".join(w[i:i + k]) for i in range(max(0, len(w) - k + 1))}
 
