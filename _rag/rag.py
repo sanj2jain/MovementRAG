@@ -43,7 +43,7 @@ CFG = tomllib.loads((RAG / "rag_config.toml").read_text())
 
 
 def load_dotenv(path: Path = VAULT / ".env"):
-    """Read KEY=value lines from MovementRAG/.env into the environment (secrets: see .env.example).
+    """Read KEY=value lines from MovementRAG/.env into the environment (LLM_API_KEY, APP_USERNAME, APP_PASSWORD, …).
 
     The same file works on the Mac and on the cluster. Variables already set in the shell win, so
     `LLM_MODEL=… python3 _rag/app.py` still overrides the file for one run.

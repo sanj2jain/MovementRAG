@@ -38,7 +38,7 @@ Jobs mount the overlay **read-only**, so an eval, a chat job and the Jupyter ker
 |---|---|
 | `~/MovementRAG` | Code, notes, `chroma_db`, questions, eval results, logs |
 | `$WORK` = `/scratch/$USER/movementrag` if that exists, else `~/movementrag-work` | `movementrag.ext3` (the Conda env), `hf_cache/` (~36 GB of model weights), `os_image` (which image setup picked) |
-| `~/MovementRAG/.env` | `LLM_API_KEY`, `APP_USERNAME`, `APP_PASSWORD`, plus optional overrides (`MOVEMENTRAG_WORK`, `OVERLAY_TEMPLATE`, `OS_IMAGE`). See [`.env.example`](../.env.example). |
+| `~/MovementRAG/.env` | `LLM_API_KEY`, `APP_USERNAME`, `APP_PASSWORD`, plus optional overrides (`MOVEMENTRAG_WORK`, `OVERLAY_TEMPLATE`, `OS_IMAGE`). |
 
 Why the credentials matter: other users on the cluster can reach a port on your GPU node. `LLM_API_KEY` locks vLLM, because vLLM requires it and `rag.py` sends it. `APP_USERNAME`/`APP_PASSWORD` lock the Gradio login. No Hugging Face token is needed because Qwen3 is ungated.
 
