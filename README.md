@@ -25,13 +25,29 @@ question ─► rewrite follow-ups ─► ChromaDB "movement" (notes, Wikipedia,
 | vLLM | `_rag/serve_vllm.sh` for Qwen3-8B (and Qwen3-32B as judge). Switching servers is one setting. |
 | Evaluation | `_rag/evaluate.py`, a 4-layer scorecard (retrieval, citations, LLM judge, human calibration). Comparison of strategies in [docs/EVALUATION.md](docs/EVALUATION.md). |
 | Retrieval baseline | hit@6 = 1.00, recall@6 = 0.97, MRR = 0.87 on the 90 answerable questions |
+| NYU HPC | `hpc/` jobs set up and run on Cloud Bursting (vLLM, Qwen3-8B on an A100) |
+| First full evaluation | 100 questions, RAG vs closed book, Qwen3-8B judging itself (`JUDGE=self`). Results in `_rag/eval/` (git-ignored); see below. |
+
+### First full evaluation (2026-12-08)
+
+Job 65426 on NYU HPC; a repeat (job 65375) gave the same numbers within ±0.04. Judge: Qwen3-8B grading its own answers, so treat the judge scores as provisional until the human calibration is done.
+
+| metric | closed book | RAG | Δ (95% CI) |
+|---|---|---|---|
+| Key-point recall | 0.25 | 0.79 | +0.54 [0.47, 0.62] |
+| Faithfulness | 0.45 | 0.95 | +0.50 [0.41, 0.59] |
+| Correct behaviour (answer / decline) | 0.28 | 0.59 | +0.31 [0.19, 0.45] |
+| Valid citations | — | 1.00 | |
+| Latency (s) | 3.4 | 2.4 | −1.0 |
+
+Weak spots: `person` questions (correct behaviour 0.14, n = 7), unanswerable questions (faithfulness 0.63: the model sometimes answers from loosely related sources instead of declining, e.g. q092 Alarippu, q093 Rennie Harris), and `synthesis` questions (recall@6 0.83).
 
 ### To do, in order
 
-1. **First full evaluation.** Install Ollama, `ollama pull qwen3:8b`, then run `python3 _rag/evaluate.py --human-sample 20`. Read `report.md`, label the 20 sampled rows, and run `--agreement` to see how far the judge can be trusted.
-2. **Fix what the scorecard shows.** Tune the system prompt, `k` and `max_distance` in `rag_config.toml`, or add missing notes. Re-run after each change, and keep a change only if no layer gets worse.
+1. **Calibrate the judge.** Fill in the `human_*` columns of `_rag/eval/20261208-065137-job65426-rag/human_labels.csv` (20 sampled answers), then run `python3 _rag/evaluate.py --agreement <that file>` to see how far the self-judge can be trusted. Re-run the full evaluation with the Qwen3-32B-AWQ judge (`hpc/eval.sbatch` without `JUDGE=self`, 2 × A100).
+2. **Fix what the scorecard shows.** Start with declining on unanswerable questions and the `person` questions. Tune the system prompt, `k` and `max_distance` in `rag_config.toml`, or add missing notes. Re-run after each change, and keep a change only if no layer gets worse.
 3. **Grow the test set.** Add ~10 each of false-premise, partial and unanswerable questions, 20–30 questions in casual wording, and 10–15 multi-turn conversations. Freeze ~30 questions as a held-out split before any training.
-4. **Run on NYU HPC Cloud Bursting.** `hpc/` has Slurm jobs for setup, the full evaluation with vLLM + a Qwen3-32B judge, and the chat app on a GPU, all driven from the Jupyter notebook `hpc/MovementRAG.ipynb`. See [docs/HPC.md](docs/HPC.md).
+4. **Bring HPC results home after each run.** Download `movementrag-results.zip` from Jupyter and run `./hpc/sync.sh unpack <zip>` ([docs/HPC.md](docs/HPC.md)).
 5. **Deploy on a GPU.** Run vLLM + `app.py` on a Linux machine with an NVIDIA GPU (≥ 24 GB). Add `APP_USERNAME`/`APP_PASSWORD`, put it behind HTTPS (for example a reverse proxy at `chat.culturetube.org`), and serve Qwen3-32B as the judge.
 6. **Optional fine-tuning.** Write the generator for `sft.jsonl`/`dpo.jsonl` (FORMAT.md section 4; not built yet), train a LoRA on Qwen3-8B with TRL, compare it with the base model using `evaluate.py` plus pairwise A/B, and serve the adapter with vLLM `--enable-lora`.
 7. **CultureTube integration, next steps.** Add `v=<id>` video deep links to the site, embed the chat on topic pages, and index transcripts so videos become citable with timestamps ([docs/CULTURETUBE.md](docs/CULTURETUBE.md)).
