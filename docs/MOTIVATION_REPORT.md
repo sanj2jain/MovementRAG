@@ -204,7 +204,7 @@ Humanoid and social robots are getting capable bodies faster than they are getti
 
 - **Cultural flattening.** AIST++ reduces "dance" to 10 street genres, and models trained on it reproduce that bias. A RAG layer helps only if its own notes are broad, so coverage gaps should be tracked explicitly.
 - **Appropriation and sacred material.** Some movement is ritual, restricted or owned by a lineage. The system needs a way to mark context and to decline.
-- **Hallucinated authority.** A fluent model explaining culture wrongly does more damage than a silent one. Citations, "the notes don't cover this" answers and human review are essential. MovementRAG already has the first two.
+- **Hallucinated authority.** A fluent model explaining culture wrongly does more damage than a silent one. Citations, "the notes don't cover this" answers and human review are essential. MovementRAG has the first two, and a human-review step built into its evaluation but not yet carried out. Its first full evaluation shows why they matter: on the 10 questions outside the notes, only 63% of claims were supported, because the model sometimes answers from loosely related sources instead of declining (for example a fluent, cited and unsupported description of *Alarippu*). Citations alone don't prevent this, and declining correctly is the first thing to fix.
 - **The text bottleneck.** Words lose much of movement: timing, quality, effort. Long-term, MovementRAG should also retrieve *motion and video* (kinemes, CultureTube timestamps), not only text.
 - **Evaluation for drama and meaning.** No benchmark in these papers measures whether a movement *means* the right thing. Designing one is a research contribution in its own right.
 
@@ -214,7 +214,7 @@ Humanoid and social robots are getting capable bodies faster than they are getti
 
 | Stage | Goal | Connection to the papers |
 |---|---|---|
-| **0. Now** | Cited movement-knowledge chat on Qwen3-8B with a four-layer evaluation (built) | BloombergGPT's curated-data and internal-evaluation lesson, in RAG form |
+| **0. Now** | Cited movement-knowledge chat on Qwen3-8B with a four-layer evaluation, linked to the CultureTube video library (built). First full run: RAG raises key-point recall from 0.25 to 0.79 and faithfulness from 0.45 to 0.95 over the same model without retrieval; declining on out-of-scope questions is the weak spot. | BloombergGPT's curated-data and internal-evaluation lesson, in RAG form |
 | **1. Music, dance and drama in one corpus** | Fill gaps in music theory, rhythm systems (tala, clave, timeline patterns) and drama (abhinaya, mask traditions, physical theatre). Tag notes by modality. | The culture synthesis (section 3) |
 | **2. Choreographer mode** | Given a music description (tempo, key, mood, genre, cultural context), output short, grounded, cited movement instructions in DanceChat/HumanML3D style | DanceChat, with its stated limitation fixed |
 | **3. Music front end** | Plug in an audio-understanding model (a MuFun-style Qwen3-based model if released, or tempo/key extraction) so a song can be the query | MuFun, DanceChat's music caption |
