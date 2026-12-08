@@ -1,6 +1,6 @@
 # MovementRAG
 
-A chat assistant for dance and movement knowledge. It answers from a curated knowledge base of 82 notes (styles, history, technique, theory, the body, teaching), cites its sources, says so when the notes don't cover something, and recommends videos from [CultureTube](https://culturetube.org/). It runs entirely on open-weights models: Qwen3-8B through Ollama on a Mac now, and vLLM on a GPU server later.
+A chat assistant for dance and movement knowledge. It answers from a curated knowledge base of 82 notes (styles, history, technique, theory, the body, teaching), cites its sources, says so when the notes don't cover something, and recommends videos from [CultureTube](https://culturetube.netlify.app/). It runs entirely on open-weights models: Qwen3-8B through Ollama on a Mac now, and vLLM on a GPU server later.
 
 ```
 question ─► rewrite follow-ups ─► ChromaDB "movement" (notes, Wikipedia, profiles)
@@ -50,7 +50,7 @@ Weak spots: `person` questions (correct behaviour 0.14, n = 7), unanswerable que
 4. **Bring HPC results home after each run.** Download `movementrag-results.zip` from Jupyter and run `./hpc/sync.sh unpack <zip>` ([docs/HPC.md](docs/HPC.md)).
 5. **Deploy on a GPU.** Run vLLM + `app.py` on a Linux machine with an NVIDIA GPU (≥ 24 GB). Add `APP_USERNAME`/`APP_PASSWORD`, put it behind HTTPS (for example a reverse proxy at `chat.culturetube.org`), and serve Qwen3-32B as the judge.
 6. **Optional fine-tuning.** Write the generator for `sft.jsonl`/`dpo.jsonl` (FORMAT.md section 4; not built yet), train a LoRA on Qwen3-8B with TRL, compare it with the base model using `evaluate.py` plus pairwise A/B, and serve the adapter with vLLM `--enable-lora`.
-7. **CultureTube integration, next steps.** Add `v=<id>` video deep links to the site, embed the chat on topic pages, and index transcripts so videos become citable with timestamps ([docs/CULTURETUBE.md](docs/CULTURETUBE.md)).
+7. **CultureTube integration, next steps.** Video deep links (`v=<id>`) are live and the chat's video links now open in CultureTube's player; the site's "Ask the library" button goes live once `chat-url` is set. Next: embed the chat on topic pages, and index transcripts so videos become citable with timestamps ([docs/CULTURETUBE.md](docs/CULTURETUBE.md)).
 8. **Housekeeping.** Keep pushing to GitHub: `notes/`, `_rag/questions/` and `_rag/manual/` are the only hand-made data and exist nowhere else.
 
 ## Quick start (Mac)
@@ -79,7 +79,9 @@ Quick check from the terminal: `python3 _rag/rag.py "what is the ginga in capoei
 
 ## Putting it online
 
-The chat website runs on a free Hugging Face Space and calls a hosted Qwen3-8B API. See [docs/DEPLOY.md](docs/DEPLOY.md):
+**Now: a share link from the Mac.** `./deploy/share.sh` runs the chat with Qwen3-8B in Ollama and prints a public `https://<random>.gradio.live` link. It costs nothing, but works only while the script runs and the Mac is awake, changes on every start, and expires after a week. Set `APP_USERNAME`/`APP_PASSWORD` in `.env` so only people you give the login to can use it.
+
+**Later: a Hugging Face Space.** Gradio Spaces now need a PRO subscription (only static Spaces are free, as of 2026-12-08), and no Inference Provider serves Qwen3-8B, so a Space would use `Qwen/Qwen3-30B-A3B` with pre-paid credits. See [docs/DEPLOY.md](docs/DEPLOY.md):
 
 ```bash
 ./deploy/build_space.sh

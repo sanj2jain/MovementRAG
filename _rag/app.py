@@ -33,8 +33,8 @@ EXAMPLES = [                                   # clickable starter questions und
 def server_error(e: Exception) -> str:
     """Shown in the chat instead of a crash when the model server isn't running or misconfigured."""
     c = CFG["llm"]
-    if os.environ.get("SPACE_ID"):               # public site: no server internals, just a clear message
-        print(f"model error: {type(e).__name__}: {e}", flush=True)       # visible in the Space's logs
+    if os.environ.get("SPACE_ID") or os.environ.get("MOVEMENTRAG_PUBLIC"):   # public site (Space or --share link)
+        print(f"model error: {type(e).__name__}: {e}", flush=True)       # visible in the logs / terminal
         return ("Sorry, the language model isn't responding right now, so I can't answer. "
                 "Please try again in a minute.")
     return (f"I couldn't reach the language model at `{c['base_url']}` (model `{c['model']}`).\n\n"
@@ -123,6 +123,8 @@ def main():
     ap.add_argument("--port", type=int, default=int(os.environ.get("GRADIO_SERVER_PORT", CFG["app"]["port"])))
     ap.add_argument("--share", action="store_true", help="create a temporary public gradio.live link")
     a = ap.parse_args()
+    if a.share:                                  # anyone with the link sees this site: hide server internals
+        os.environ["MOVEMENTRAG_PUBLIC"] = "1"
     user, pw = os.environ.get("APP_USERNAME"), os.environ.get("APP_PASSWORD")
     # Open ChromaDB and load the embedding model now, so the first visitor doesn't wait ~20 s for it.
     collection(CFG["build"]["collection"])

@@ -1,5 +1,7 @@
 # Putting the chatbot online (Hugging Face Spaces)
 
+> **Status (2026-12-08):** Hugging Face now requires a PRO subscription to host Gradio Spaces, even on CPU basic (only static Spaces are free), and no Inference Provider serves Qwen3-8B (`Qwen/Qwen3-30B-A3B` is the closest), which also needs pre-paid credits or PRO. Until then the chat runs from the Mac with `./deploy/share.sh` (Ollama + a temporary gradio.live link; see the README). The steps below still apply once there's a PRO account.
+
 The website runs on a free Hugging Face Space (CPU). The Space does retrieval itself: ChromaDB and the bge-small embedding model are small enough for a CPU. The language model runs elsewhere, behind an OpenAI-compatible API that the Space calls, so the site doesn't need a GPU and doesn't depend on the HPC queue.
 
 ```

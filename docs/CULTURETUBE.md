@@ -1,11 +1,11 @@
 # CultureTube and MovementRAG
 
-[CultureTube](https://culturetube.org/) (source in `~/Documents/GitHub/CultureTube`) is a hand-tended library of 6,723 YouTube videos on movement, music, arts, culture and the body. Videos are sorted into section → subcategory → topic and tagged as documentary, performance, tutorial, lecture or history. MovementRAG is the *reading* side of the same subject: notes that explain styles, history and technique. Used together, the chat can explain something and then show it.
+[CultureTube](https://culturetube.netlify.app/) (source in `~/Documents/GitHub/CultureTube`) is a hand-tended library of 6,723 YouTube videos on movement, music, arts, culture and the body. Videos are sorted into section → subcategory → topic and tagged as documentary, performance, tutorial, lecture or history. MovementRAG is the *reading* side of the same subject: notes that explain styles, history and technique. Used together, the chat can explain something and then show it.
 
 ## What's wired in now
 
 1. **Videos are a second ChromaDB collection.** `python3 _rag/load_chroma.py` reads `data/videos.json` from the CultureTube repo (path in `[culturetube].videos`). It stores one record per video, embedded as `title | topic | subcategory | category | type | channel`. Videos live in their own `culturetube` collection, not in the notes collection, so short video titles never push note chunks out of the model's context.
-2. **Every chat answer gets "Watch on CultureTube".** After retrieving note chunks, `rag.recommend_videos()` searches the video collection with the question plus the titles of the top two sources. For "who renamed punking?", the top sources are the waacking notes, so the videos are waacking histories. It drops weak matches (`max_distance`), slightly prefers your curated picks, and shows 3 videos. Each one has a YouTube link, the channel, its length, and a link to that topic's page on CultureTube (for example `https://culturetube.org/#c=Dance&s=Street+%26+Club&t=Waacking`).
+2. **Every chat answer gets "Watch on CultureTube".** After retrieving note chunks, `rag.recommend_videos()` searches the video collection with the question plus the titles of the top two sources. For "who renamed punking?", the top sources are the waacking notes, so the videos are waacking histories. It drops weak matches (`max_distance`), slightly prefers your curated picks, and shows 3 videos. Each one links to the video in CultureTube's own player (`…&v=<id>`, with related videos underneath), and shows the channel, its length, and a link to that topic's page on CultureTube (for example `https://culturetube.netlify.app/#c=Dance&s=Street+%26+Club&t=Waacking`).
 3. **Switchable.** Users can turn recommendations off in the chat's Options panel, set `[culturetube].k = 0` to disable them, or point `site_url` at `http://localhost:8765/` while developing the site.
 
 Example, tested on 2026-12-01:
@@ -33,7 +33,7 @@ To make videos properly citable:
 
 | Idea | What changes | Effort |
 |---|---|---|
-| **Open a specific video from a link** | Add a `v=<videoId>` parameter to the URL hash in `site/app.js`. `readHash()` reads it and calls `openVideo(id)`. The chat can then link to the video *inside* CultureTube instead of sending people to YouTube. | ~10 lines |
+| **Open a specific video from a link** | Done: `#…&v=<videoId>` opens the player, and the chat links there instead of to YouTube. | Done |
 | **"About this style" on every topic page** | Generate a 3–4 sentence summary per topic from the MovementRAG notes, with Qwen3 and citations, and show it above the video grid. You review each one once, then it ships as static text. | Medium |
 | **Ask from the site** | Embed the Gradio chat as a side panel (`<gradio-app src="https://chat.culturetube.org">` or an iframe) and pass the current topic, so questions on the Waacking page default to the waacking topic filter. | Medium |
 | **Static topic pages for search engines** | The roadmap lists pre-rendering pages per topic for SEO. Those pages can carry the "About this style" text and links to the notes, which makes them useful pages rather than empty shells. | Medium |
@@ -47,8 +47,8 @@ To make videos properly citable:
 
 ```toml
 [culturetube]
-videos       = "../GitHub/CultureTube/data/videos.json"   # relative to the vault, or absolute
-site_url     = "https://culturetube.org/"                 # http://localhost:8765/ for local testing
+videos       = "../CultureTube/data/videos.json"          # relative to the MovementRAG folder, or absolute
+site_url     = "https://culturetube.netlify.app/"         # http://localhost:8765/ for local testing
 collection   = "culturetube"
 k            = 3                                          # 0 turns recommendations off
 max_distance = 0.6

@@ -195,8 +195,8 @@ disable_thinking = false         # let the judge reason before it answers
 
 [culturetube]
 # Video recommendations shown under each chat answer.
-videos     = "../GitHub/CultureTube/data/videos.json"   # relative to the vault, or absolute
-site_url   = "https://culturetube.org/"                 # or http://localhost:8765/ while developing
+videos     = "../CultureTube/data/videos.json"          # relative to the MovementRAG folder, or absolute
+site_url   = "https://culturetube.netlify.app/"         # culturetube.org once the domain is bought; or http://localhost:8765/ while developing
 collection = "culturetube"
 k          = 3
 max_distance = 0.6

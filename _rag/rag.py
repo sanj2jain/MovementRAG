@@ -144,6 +144,11 @@ class Video:
         return CFG["culturetube"]["site_url"].rstrip("#") + "#" + q
 
     @property
+    def watch_url(self) -> str:
+        """This video in CultureTube's own player (…/#c=…&t=…&v=<id>), with related videos underneath."""
+        return self.topic_url + "&" + urllib.parse.urlencode({"v": self.id})
+
+    @property
     def minutes(self) -> str:
         return f"{max(1, round(self.duration / 60))} min" if self.duration else ""
 
@@ -416,7 +421,7 @@ def render_extras(t: Turn) -> str:
             lines.append(f"- **[{s.n}]** {label}{where}")
         parts.append(("**Sources**" if cited else "**Retrieved (not cited)**") + "\n\n" + "\n".join(lines))
     if t.videos:
-        lines = [f"- [{v.title}]({v.url}) · {v.channel}{' · ' + v.minutes if v.minutes else ''} · "
+        lines = [f"- [{v.title}]({v.watch_url}) · {v.channel}{' · ' + v.minutes if v.minutes else ''} · "
                  f"more in [{v.topic}]({v.topic_url})" for v in t.videos]
         parts.append("**Watch on CultureTube**\n\n" + "\n".join(lines))
     return (EXTRAS_MARK + "\n\n".join(parts)) if parts else ""
