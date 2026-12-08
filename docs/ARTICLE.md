@@ -138,10 +138,26 @@ EDGE already provides the right tools on the motion side: joint-wise editing (ke
 
 **How it works:**
 - A curated knowledge base of **82 hand-written notes** in 15 topic folders: styles, history, technique, theory and anthropology, the body, choreography, musicality, performance and storytelling, teaching. Plus Wikipedia summaries and **175 profiles** of people and organisations, giving **1,595 searchable chunks**.
-- **Retrieval-augmented generation (RAG):** for each question, the system finds the 6 most relevant passages, and **Qwen3-8B** answers from them with **numbered citations**. When the notes don't cover something, it says so instead of guessing.
+- **Retrieval-augmented generation (RAG):** for each question, the system finds the 6 most relevant passages, and **Qwen3-8B** answers from them with **numbered citations**. It is instructed to say so when the notes don't cover something instead of guessing; the evaluation below shows it doesn't always manage this yet.
 - **Video recommendations** from a catalogue of **6,723 CultureTube videos**.
-- A **four-layer evaluation**: retrieval, citations, an LLM judge, and human calibration. It runs on **100 approved questions** with reference answers. Retrieval baseline: the right source is in the top 6 for every answerable question (hit@6 = 1.00, recall@6 = 0.97).
-- Runs on a Mac (Ollama), on NYU's HPC cluster (vLLM on GPUs), or as a web chat.
+- A **four-layer evaluation**: retrieval, citations, an LLM judge, and human calibration. It runs on **100 approved questions** with reference answers. Retrieval: the right source is in the top 6 for every answerable question (hit@6 = 1.00, recall@6 = 0.97).
+- Runs on a Mac (Ollama), on NYU's HPC cluster (vLLM on GPUs), or as a web chat. For the demo, the chat runs on my Mac and is shared through a temporary public link.
+- The videos open inside **CultureTube** (culturetube.netlify.app), the companion video library I built: 6,723 hand-filtered videos sorted by section, style and type, so an answer can explain a movement and then show it.
+
+### Does retrieval actually help?
+
+I ran all 100 questions twice on an A100 at NYU: once with the notes (RAG) and once without them (closed book), using the same model.
+
+| | closed book | RAG |
+|---|---|---|
+| Key points of the reference answer covered | 25% | **79%** |
+| Claims supported by the notes | 45% | **95%** |
+| Correct behaviour (answer, or decline when the notes don't cover it) | 28% | **59%** |
+| Citations pointing to a real source | — | **100%** |
+
+All three improvements are well outside their 95% confidence intervals, and the RAG answers come back faster.
+
+The evaluation also shows where it fails, and that matters as much. When a question is *outside* the notes, the model too often answers anyway from loosely related sources instead of saying "the notes don't cover this". Asked about *Alarippu* in Bharatanatyam, which the notes don't describe, it gave a fluent, cited and unsupported answer. In cultural knowledge, a confident wrong answer with a citation is the most harmful failure, so fixing it comes first. The grades are also provisional: the model graded its own answers, and a human check of 20 answers is the next step.
 
 **Why RAG instead of training a model?** It is the low-budget version of BloombergGPT's lesson. I can't pretrain a 50-billion-parameter model, but I *can* curate the data and put it into an open model when each question is answered. Every answer can be traced to a source, and attribution matters a great deal in cultural knowledge.
 
@@ -219,11 +235,11 @@ MovementRAG is a small first step: a cited, open, text-based knowledge layer for
 | 8 | One domain: music, dance, theatre | Sangeet Natak Akademi, Kathak storytellers, abhinaya, capoeira roda | Most of the world never separated them, so our AI shouldn't either. |
 | 9 | Who it's for | Dancers · musicians · theatre & visual media · anthropologists | Concrete use for each group. |
 | 10 | Robotics: intent is the black box | How vs. why; the two directions; biomechanics, imitation, alignment, cultural fit | Movement traditions are centuries of intent encoded in movement. |
-| 11 | What I built: MovementRAG | Pipeline diagram; 82 notes → 1,595 chunks; Qwen3-8B; citations; 6,723 videos; hit@6 = 1.00 | Live demo or screenshot of a cited answer. RAG is "BloombergGPT on a student budget." |
+| 11 | What I built: MovementRAG | Pipeline diagram; 82 notes → 1,595 chunks; Qwen3-8B; citations; 6,723 CultureTube videos; RAG vs closed book: key points 25% → 79%, supported claims 45% → 95% | Live demo of a cited answer, then click a video into CultureTube. RAG is "BloombergGPT on a student budget." Say honestly that it still answers some questions it should decline. |
 | 12 | What I cut, and what's next | Multimodal + diffusion cut (data cleaning, compute) → dataset schema + 5-tier benchmark | The next contribution is data and evaluation, not a bigger model. |
 | 13 | Closing | "Machines that move with intent, not only accuracy" | Restate: the missing layer is why we move. Thank you and questions. |
 
-**Tips:** Slide 3 is your strongest motivation slide, so give it time. Slide 11 lands best with a live question to the chatbot, e.g. "What is the ginga in capoeira?", showing the citations and video picks.
+**Tips:** Slide 3 is your strongest motivation slide, so give it time. Slide 11 lands best with a live question to the chatbot, e.g. "What is the ginga in capoeira?", showing the citations and video picks. Start `./deploy/share.sh` on the Mac before the talk (the link changes on every start), keep the Mac awake and plugged in, and have a screenshot ready in case the network fails. The demo runs the 4-bit Ollama version of Qwen3-8B, while the numbers on the slide come from the full-precision model, so answers may differ slightly.
 
 ---
 

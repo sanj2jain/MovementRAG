@@ -50,6 +50,8 @@ The model becomes a writer working from a source pack, not a memory. Every answe
 | 4 | `_rag/app.py` | `rag.py` | `_rag/feedback/` | The Gradio chat website |
 | 5 | `_rag/evaluate.py` | `rag.py`, `questions/seed_questions.jsonl` | `_rag/eval/<run>/` | Scores retrieval, citations and answers (judge), plus the human calibration sheet |
 | serving | `_rag/serve_vllm.sh` | Hugging Face weights | | Starts vLLM on a GPU machine |
+| sharing | `deploy/share.sh` | Ollama, `.env` | | Runs `app.py --share` on the Mac: a temporary public gradio.live link (README, "Putting it online") |
+| hosting | `deploy/build_space.sh` | `_rag/`, `chroma_db` | `build/space/` | Stages the app for a Hugging Face Space (needs PRO, see DEPLOY.md) |
 | upkeep | `_rag/audit_notes.py` | `chunks.jsonl` | `_rag/notes_audit.md` | Flags notes that chunk badly (no headings, tiny chunks, duplicates) |
 | data | `_rag/questions/convert.py` | `seed_questions.md` | `seed_questions.jsonl` | Converts the hand-edited question file into the format scripts read |
 
@@ -68,7 +70,7 @@ The model becomes a writer working from a source pack, not a memory. Every answe
    [3] 0.197  Waacking and Punking > Origins and history
    …
    ```
-4. **`rag.recommend_videos()`** searches the `culturetube` collection with the question plus the top source titles, then keeps 3 videos (curated ones get a small bonus).
+4. **`rag.recommend_videos()`** searches the `culturetube` collection with the question plus the top source titles, then keeps 3 videos (curated ones get a small bonus). Each video links into CultureTube's own player (`https://culturetube.netlify.app/#…&v=<id>`), with related videos from the same topic underneath.
 5. **`rag.build_messages()`** assembles what the model reads:
    ```
    system:    You answer questions about dance and movement using only the numbered sources. …

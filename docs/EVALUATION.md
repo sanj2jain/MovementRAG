@@ -87,9 +87,11 @@ Each run writes `_rag/eval/<timestamp>/`:
 | declined | 1 if the judge classed the answer as a refusal ("the notes don't cover it" / "I don't know") |
 | latency_s | Wall time for one answer (retrieval + generation) |
 
-## 4. Baseline so far
+## 4. Results so far
 
-Retrieval only (layer 1), 2026-12-01, `bge-small` embeddings, k = 6, 100 approved questions (90 answerable):
+### Retrieval (layer 1)
+
+2026-12-01, re-checked 2026-12-08 with the same numbers; `bge-small` embeddings, k = 6, 100 approved questions (90 answerable):
 
 | Group | n | hit@6 | recall@6 | MRR | nDCG@6 |
 |---|---|---|---|---|---|
@@ -98,7 +100,38 @@ Retrieval only (layer 1), 2026-12-01, `bge-small` embeddings, k = 6, 100 approve
 
 Retrieval finds a gold chunk for every answerable question, so the remaining risk is in generation. Synthesis questions, which need several notes, rank lowest. **Caveat:** many questions were written while looking at the notes, so they share wording with them, and real users will phrase things differently. Add 20–30 questions in your own casual wording before trusting these numbers.
 
-Layers 2–3 need a running model. Start Ollama with `qwen3:8b` and run `python3 _rag/evaluate.py` for the first full scorecard.
+### First full scorecard (layers 1–3), 2026-12-08
+
+NYU HPC job 65426: Qwen3-8B (bf16, vLLM on an A100), k = 6, 100 questions, closed book (A) vs RAG (B) with the paired comparison from section 5. The judge was **Qwen3-8B grading its own answers** (`JUDGE=self`), so layer 3 is provisional until the human calibration (layer 4) is done. A repeat run (job 65375) gave the same numbers within ±0.04.
+
+| metric | n | closed book | RAG | Δ (95% CI) | RAG better / worse |
+|---|---|---|---|---|---|
+| Key-point recall | 96 | 0.25 | 0.79 | +0.54 [0.47, 0.62] | 80 / 4 |
+| Faithfulness | 78 | 0.45 | 0.95 | +0.50 [0.41, 0.59] | 60 / 2 |
+| Correct behaviour | 86 | 0.28 | 0.59 | +0.31 [0.19, 0.45] | 34 / 7 |
+| Valid citations | 100 | — | 1.00 | | |
+| Latency (s) | 100 | 3.4 | 2.4 | −1.0 [−1.19, −0.74] | |
+
+Every quality interval excludes 0, so retrieval clearly helps. RAG is also faster, because grounded answers are shorter.
+
+**By question type (RAG run):**
+
+| type | n | key-point recall | faithfulness | correct behaviour | note |
+|---|---|---|---|---|---|
+| comparison | 9 | 0.94 | 0.96 | 0.89 | strongest type |
+| explanatory | 29 | 0.82 | 1.00 | 0.68 | |
+| factual | 36 | 0.71 | 0.99 | 0.56 | faithful, but often misses a listed key point |
+| synthesis | 6 | 0.75 | 1.00 | 0.50 | lowest recall@6 (0.83): needs several notes |
+| person | 8 | 0.77 | 1.00 | **0.14** | weakest behaviour score |
+| unanswerable | 10 | | **0.63** | 0.80 | answers from loosely related sources instead of declining |
+
+**What the scorecard shows:**
+
+1. **Unanswerable questions are the main failure.** For q092 (Alarippu) the model wrote a fluent, cited answer that its source didn't support. For q093 (Rennie Harris Puremovement) it said the sources don't cover it and then inferred an answer anyway. A cited wrong answer is worse than no answer, so this is the first thing to fix (system prompt, `max_distance`).
+2. **The self-judge is inconsistent.** On unanswerable questions it marked behaviour correct 8 times in 10, yet `declined` is 0.00 for every type: by its own classification the model never declined. Several answers that are faithful and look right were also marked "behaviour wrong" (q004, q016). This is exactly what layer 4 is for: fill in `human_labels.csv` and run `--agreement` before trusting behaviour scores, then re-run with the Qwen3-32B judge.
+3. **Small groups give wide intervals.** Person (n = 8), synthesis (n = 6) and unanswerable (n = 10) are too small to compare changes reliably, which is another reason to grow the question set (section 6).
+
+**Not yet measured:** the human calibration (layer 4), a judge other than the model itself, and the 4-bit Ollama `qwen3:8b` that the Mac demo uses (`deploy/share.sh`). Answers there can differ slightly from the bf16 model evaluated here.
 
 ## 5. Baseline and uncertainty
 
