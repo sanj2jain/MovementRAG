@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "culturetube-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8765", "-d", "/Users/janis/Documents/GitHub/CultureTube/site"],
+      "port": 8765
+    }
+  ]
+}
