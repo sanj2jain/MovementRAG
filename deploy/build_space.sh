@@ -52,7 +52,7 @@ short_description: Cited answers about dance from curated notes
 
 A retrieval-augmented chat assistant for dance knowledge. It answers from a curated corpus of dance
 notes, cites its sources, says so when the notes don't cover a question, and recommends videos from
-[CultureTube](https://culturetube.org/). Model: Qwen3-8B through an OpenAI-compatible API.
+[CultureTube](https://culturetube.netlify.app/). Model: Qwen3-8B through an OpenAI-compatible API.
 
 Settings (Space secrets): \`LLM_BASE_URL\`, \`LLM_MODEL\`, \`LLM_API_KEY\`; optional login with
 \`APP_USERNAME\` and \`APP_PASSWORD\`.
