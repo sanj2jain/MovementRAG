@@ -47,7 +47,7 @@ You do these steps yourself, because they involve your accounts and keys:
 .venv/bin/hf upload <your-username>/<space-name> build/space . --repo-type space
 ```
 
-`build_space.sh` stages only what the site needs in `build/space/`: the app, the prebuilt ChromaDB (~45 MB) and a pinned `requirements.txt`. It leaves out `notes/`, the questions, eval results, feedback and `.env`. The Space then builds for about 5–10 minutes (the *Logs* tab shows progress) and starts.
+`build_space.sh` stages only what the site needs in `build/space/` (~49 MB): the app, the prebuilt ChromaDB (~45 MB), a pinned `requirements.txt`, and for the dashboard tabs `chunks.jsonl`, the approved test questions and the saved runs in `_rag/eval/`. It leaves out `notes/`, feedback and `.env`. `./deploy/build_space.sh --chat-only` leaves out the dashboard and its data too (~44 MB). The Space then builds for about 5–10 minutes (the *Logs* tab shows progress) and starts.
 
 After changing notes or settings: run `build_chunks.py` and `load_chroma.py` if the notes changed, then the same two commands again.
 
@@ -60,12 +60,14 @@ Free Spaces go to sleep after a period without visitors, and the first visit the
 ## 5. Public or private?
 
 - **Public Space:** anyone can use the chat, and anyone can also browse the Space's files, including `chroma_db`, which contains the text of every note chunk. A login (`APP_USERNAME`/`APP_PASSWORD`) protects the chat and your API credits, but not the files.
+- **The dashboard tabs** show the 100 test questions with their reference answers and every evaluation result. In a public Space anyone can read them, and they may end up in training data for future models, which matters if the test set becomes a benchmark. Use a private Space, or build with `--chat-only`.
 - **Private Space:** only you (and people you add to your Hugging Face organisation) can open it. That's fine for a class demo shown from your own laptop, but classmates can't try it themselves.
 
 The notes were rewritten in a neutral voice with personal information removed, but decide whether you're comfortable with them being downloadable before making the Space public.
 
 ## What changed in the code for this
 
+- On a Space (or a share link, or another `--host`) the dashboard tabs are read-only: no index rebuilds or evaluation jobs, and the groundedness check only with `JUDGE_BASE_URL`/`JUDGE_MODEL` set as Space variables (plus `LLM_API_KEY`, which the judge shares).
 - `app.py` listens on `0.0.0.0` when it runs on Spaces (the Space sets `SPACE_ID`), and loads the embedding model at startup, so the first visitor doesn't wait for it.
 - On the public site, a model failure shows a short apology, and the technical error goes to the Space's logs.
 - `rag.py` retries a request without vLLM's `chat_template_kwargs` if a hosted API rejects it with a 400. The `/no_think` prompt switch still turns Qwen3's thinking off.

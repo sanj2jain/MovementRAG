@@ -47,11 +47,12 @@ The model becomes a writer working from a source pack, not a memory. Every answe
 | 1 | `_rag/build_chunks.py` | `notes/`, Wikipedia cache, `_rag/manual/*.jsonl` | `_rag/chunks.jsonl` | Cuts notes at headings into ≤ 250-word chunks with labels and metadata |
 | 2 | `_rag/load_chroma.py` | `chunks.jsonl`, CultureTube `videos.json` | `_rag/chroma_db/` | Embeds chunks and videos into two ChromaDB collections |
 | 3 | `_rag/rag.py` | ChromaDB, the model server | | The pipeline for one question: rewrite → retrieve → prompt → answer → citations → videos |
-| 4 | `_rag/app.py` | `rag.py` | `_rag/feedback/` | The Gradio chat website |
+| 4 | `_rag/app.py` | `rag.py`, `dashboard.py` | `_rag/feedback/` | The Gradio website: the chat, then the dashboard tabs (read-only when online) |
 | 5 | `_rag/evaluate.py` | `rag.py`, `questions/seed_questions.jsonl` | `_rag/eval/<run>/` | Scores retrieval, citations and answers (judge), plus the human calibration sheet |
+| 6 | `_rag/dashboard.py` | `chunks.jsonl`, ChromaDB, `_rag/eval/`, `rag.py`, `evaluate.py` | (starts the scripts above) | Dashboard: index status and rebuilds, retrieval methods and saved runs compared, one question traced through the pipeline, evaluation runs and reports |
 | serving | `_rag/serve_vllm.sh` | Hugging Face weights | | Starts vLLM on a GPU machine |
 | sharing | `deploy/share.sh` | Ollama, `.env` | | Runs `app.py --share` on the Mac: a temporary public gradio.live link (README, "Putting it online") |
-| hosting | `deploy/build_space.sh` | `_rag/`, `chroma_db` | `build/space/` | Stages the app for a Hugging Face Space (needs PRO, see DEPLOY.md) |
+| hosting | `deploy/build_space.sh` | `_rag/`, `chroma_db`, `chunks.jsonl`, questions, `_rag/eval/` | `build/space/` | Stages the website for a Hugging Face Space (needs PRO, see DEPLOY.md) |
 | upkeep | `_rag/audit_notes.py` | `chunks.jsonl` | `_rag/notes_audit.md` | Flags notes that chunk badly (no headings, tiny chunks, duplicates) |
 | data | `_rag/questions/convert.py` | `seed_questions.md` | `seed_questions.jsonl` | Converts the hand-edited question file into the format scripts read |
 

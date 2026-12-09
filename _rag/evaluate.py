@@ -17,7 +17,7 @@ you *which* step to fix: retrieval (layer 1) or the model's writing (layers 2–
 
 Layers
   1. Retrieval   hit@k, recall@k, MRR, nDCG@k against source_chunk_ids        (deterministic)
-  2. Citations   valid numbers, cites something when it should, cites gold     (deterministic)
+  2. Citations   valid numbers, cites something when it should                 (deterministic)
   3. Judge       key-point recall, faithfulness to the sources, right behaviour (LLM, [judge] in config)
   4. Human       a CSV of judge verdicts to check by hand, and agreement once it is filled in
 
@@ -112,21 +112,15 @@ def eval_citations(q: dict, turn) -> dict:
 
     citations_valid      every [n] points to a source that was actually given (no [7] of 6)
     cites_when_expected  an answerable question got at least one citation
-    cited_gold_rate      share of cited sources that are gold chunks (a soft signal: another
-                         retrieved chunk can legitimately support the same fact)
     """
     nums = [int(n) for n in CITATION.findall(turn.answer)]
     valid = all(1 <= n <= len(turn.sources) for n in nums)
-    cited_ids = [turn.sources[n - 1].id for n in sorted(set(nums)) if 1 <= n <= len(turn.sources)]
-    gold = set(q.get("source_chunk_ids") or [])
     out = {"citations": sorted(set(nums)), "citations_valid": valid,
            "words": len(turn.answer.split())}
     if q["question_type"] in DECLINE_TYPES:
         out["cites_when_expected"] = None
     else:
         out["cites_when_expected"] = bool(nums)
-        if gold and cited_ids:
-            out["cited_gold_rate"] = sum(c in gold for c in cited_ids) / len(cited_ids)
     return out
 
 
@@ -286,7 +280,7 @@ def mean(xs):
 
 
 METRICS = ["hit@K", "recall@K", "mrr", "ndcg@K", "citations_valid", "cites_when_expected",
-           "cited_gold_rate", "keypoint_recall", "faithfulness", "behavior_correct", "declined", "latency_s"]
+           "keypoint_recall", "faithfulness", "behavior_correct", "declined", "latency_s"]
 # Shown with confidence intervals in report.md and compared by --compare (the rest are diagnostics).
 HEADLINE = ["mrr", "ndcg@K", "citations_valid", "cites_when_expected", "keypoint_recall",
             "faithfulness", "behavior_correct", "declined", "latency_s"]
@@ -355,6 +349,28 @@ def load_run(folder: Path) -> tuple[dict, dict]:
     return recs, meta
 
 
+def paired_rows(A: dict, B: dict, k: int) -> list[list]:
+    """One row per headline metric: [metric, n, mean A, mean B, mean Δ, CI of Δ, better, worse, tied, p].
+
+    A and B are {question id: record} (load_run); only questions scored in both count. Also used
+    by the dashboard (dashboard.py), so the page and compare.md always show the same numbers.
+    """
+    ids = sorted(set(A) & set(B))
+    rows = []
+    for m in [x.replace("K", str(k)) for x in HEADLINE]:
+        pairs = [(float(A[i][m]), float(B[i][m])) for i in ids
+                 if A[i].get(m) is not None and B[i].get(m) is not None]
+        if not pairs:
+            continue
+        d = [b - a for a, b in pairs]
+        better, worse = sum(x > 1e-9 for x in d), sum(x < -1e-9 for x in d)
+        ci = bootstrap_ci(d)
+        rows.append([m, len(pairs), mean(a for a, _ in pairs), mean(b for _, b in pairs), mean(d),
+                     f"[{ci[0]}, {ci[1]}]" if ci else "", better, worse, len(d) - better - worse,
+                     sign_test(better, worse)])
+    return rows
+
+
 def compare(run_a: Path, run_b: Path):
     """Paired comparison of two runs on the questions both scored (e.g. A = closed book, B = RAG).
 
@@ -370,18 +386,7 @@ def compare(run_a: Path, run_b: Path):
     if not ids:
         raise SystemExit("the two runs have no questions in common")
     k = meta_b.get("k") or meta_a.get("k") or CFG["retrieval"]["k"]
-    rows = []
-    for m in [x.replace("K", str(k)) for x in HEADLINE]:
-        pairs = [(float(A[i][m]), float(B[i][m])) for i in ids
-                 if A[i].get(m) is not None and B[i].get(m) is not None]
-        if not pairs:
-            continue
-        d = [b - a for a, b in pairs]
-        better, worse = sum(x > 1e-9 for x in d), sum(x < -1e-9 for x in d)
-        ci = bootstrap_ci(d)
-        rows.append([m, len(pairs), mean(a for a, _ in pairs), mean(b for _, b in pairs), mean(d),
-                     f"[{ci[0]}, {ci[1]}]" if ci else "", better, worse, len(d) - better - worse,
-                     sign_test(better, worse)])
+    rows = paired_rows(A, B, k)
     name = lambda p, meta: f"`{p.name}` ({meta.get('mode', 'unknown mode')}, model `{meta.get('model', '?')}`)"
     L = [f"# Paired comparison, {datetime.now():%Y-%m-%d %H:%M}", "",
          f"- **A:** {name(run_a, meta_a)}", f"- **B:** {name(run_b, meta_b)}",
@@ -462,8 +467,8 @@ def write_human_sheet(path: Path, recs: list[dict], n: int):
                         r.get("faithfulness"), r.get("behavior_correct"), "", "", ""])
 
 
-def agreement(sheet: Path):
-    """Compare a filled-in human sheet with the judge's verdicts."""
+def agreement_stats(sheet: Path) -> dict:
+    """Judge vs human on a filled-in sheet: {"rows", "behavior", "faithful", "kp_mae", "*_n"}."""
     rows = list(csv.DictReader(sheet.open(encoding="utf-8")))
     yes = lambda s: str(s).strip().lower() in ("yes", "y", "true", "1")
     pairs = {"behavior": [], "faithful": [], "kp_abs_err": []}
@@ -474,10 +479,19 @@ def agreement(sheet: Path):
             pairs["faithful"].append(yes(r["human_faithful_yes_no"]) == (float(r["judge_faithfulness"]) >= 0.999))
         if r["human_keypoint_recall"] and r["judge_keypoint_recall"]:
             pairs["kp_abs_err"].append(abs(float(r["human_keypoint_recall"]) - float(r["judge_keypoint_recall"])))
-    print(f"labelled rows: {len(rows)}")
-    print(f"behaviour agreement : {mean(pairs['behavior'])}  (n={len(pairs['behavior'])})")
-    print(f"faithful agreement  : {mean(pairs['faithful'])}  (n={len(pairs['faithful'])})")
-    print(f"key-point recall MAE: {mean(pairs['kp_abs_err'])}  (n={len(pairs['kp_abs_err'])})")
+    return {"rows": len(rows),
+            "behavior": mean(pairs["behavior"]), "behavior_n": len(pairs["behavior"]),
+            "faithful": mean(pairs["faithful"]), "faithful_n": len(pairs["faithful"]),
+            "kp_mae": mean(pairs["kp_abs_err"]), "kp_mae_n": len(pairs["kp_abs_err"])}
+
+
+def agreement(sheet: Path):
+    """Compare a filled-in human sheet with the judge's verdicts."""
+    a = agreement_stats(sheet)
+    print(f"labelled rows: {a['rows']}")
+    print(f"behaviour agreement : {a['behavior']}  (n={a['behavior_n']})")
+    print(f"faithful agreement  : {a['faithful']}  (n={a['faithful_n']})")
+    print(f"key-point recall MAE: {a['kp_mae']}  (n={a['kp_mae_n']})")
 
 
 def main():

@@ -15,7 +15,7 @@ The test set is the 100 approved questions in `_rag/questions/seed_questions.jso
 | 5 | **LLM judge: holistic score** (1–5 rating or "is it correct?") | Overall quality impression | A judge model | 1 call | Quick to set up | Vague and unstable scores that drift with prompt wording, and they don't say what's wrong | Weak. #4 is the precise version. |
 | 6 | **Faithfulness / groundedness** (claims checked against the retrieved sources) | Whether every claim is supported by the provided chunks, i.e. hallucination | A judge model (or an NLI model) | 1 call | Catches invented facts, even true ones the notes don't contain. That matters for a "notes-only" assistant. | Claim-splitting quality depends on the judge | **Essential**, measures trust |
 | 7 | **RAGAS-style framework** (faithfulness, answer relevancy, context precision/recall as a library) | #1 + #6 + relevancy, packaged | The `ragas` library and an LLM configured for it | Several calls per question | Standard names, ready-made | Defaults to OpenAI models and adds a heavy dependency. Hard to inspect its prompts. Answer-relevancy embeddings add noise. | Optional. The same ideas are implemented here with plain prompts on your own judge. |
-| 8 | **Citation checks** (valid numbers, cites when it should, cites a gold chunk) | Whether the [n] markers are real and point to relevant sources | Gold chunk IDs | Free, rule-based | Deterministic. Catches broken [7]-of-6 citations and uncited answers. | "Cites a gold chunk" is a soft signal, because another retrieved chunk may also support the claim | **Essential, cheap** |
+| 8 | **Citation checks** (valid numbers, cites when it should) | Whether the [n] markers are real and the answer cites something | Nothing | Free, rule-based | Deterministic. Catches broken [7]-of-6 citations and uncited answers. | Doesn't check that the cited source supports the claim (faithfulness does) | **Essential, cheap** |
 | 9 | **Behavior tests by question type** (decline on unanswerable, correct a false premise, flag a partial answer) | Whether the model says "not in my notes" instead of guessing | Question types (already in the set), a judge model | Part of #4's call | Directly tests the most damaging failure, a confident made-up answer. Distance thresholds can't do this, because unanswerable questions' nearest chunks are as close as answerable ones (0.29–0.45 vs up to 0.35). | Only 10 unanswerable, 0 false-premise and 0 partial questions so far | **Essential.** Grow these question types. |
 | 10 | **Human evaluation** (you rate a sample) | Ground truth on correctness, tone and usefulness | Your time (~20 answers ≈ 30 min) | Slow | The only check on the judge itself | Doesn't scale and isn't repeatable on every change | **Essential, sampled**: calibrates #4, #6 and #9 |
 | 11 | **Pairwise preference** (A vs B, by you or a judge) | Which of two system versions is better | Two systems, a rater | 1 call or rating per pair | The most sensitive way to compare versions. Produces the `chosen`/`rejected` pairs for DPO training. | Gives no absolute score, and judges have position bias (swap the order to control for it) | Later, when comparing fine-tuned vs base models |
@@ -29,7 +29,7 @@ Use the strategies marked **essential** together, in four layers. A drop in any 
 | Layer | Metrics | Tool | When to run | Target |
 |---|---|---|---|---|
 | **1. Retrieval** | hit@6, recall@6, MRR, nDCG@6 | `evaluate.py --retrieval-only` (no model needed) | After every change to notes, chunking, embeddings or k | hit@6 ≥ 0.95, MRR ≥ 0.80 |
-| **2. Citations** (rules) | citations valid, cites when expected, cited-gold rate | `evaluate.py` | Every full run | valid = 1.00, cites when expected ≥ 0.95 |
+| **2. Citations** (rules) | citations valid, cites when expected | `evaluate.py` | Every full run | valid = 1.00, cites when expected ≥ 0.95 |
 | **3. Judge** (open-weights LLM) | key-point recall, faithfulness, behavior correct | `evaluate.py` with `[judge]` set | Every prompt, model or fine-tune change | key-point recall ≥ 0.80, faithfulness ≥ 0.90, behavior ≥ 0.90 (≥ 0.95 on unanswerable) |
 | **4. Human calibration** | Agreement between you and the judge | `--human-sample 20`, then `--agreement` | When the judge model or judge prompts change | behavior agreement ≥ 0.85, key-point MAE ≤ 0.15 |
 
@@ -80,7 +80,6 @@ Each run writes `_rag/eval/<timestamp>/`:
 | nDCG@k | Rank-discounted gain of gold chunks in the top k, normalised by the ideal ordering |
 | citations_valid | 1 if every [n] in the answer refers to a source that was actually provided |
 | cites_when_expected | For answerable types, 1 if the answer cites at least one source |
-| cited_gold_rate | Share of cited sources that are gold chunks (diagnostic, not a hard target) |
 | keypoint_recall | Key points the judge marks as stated ÷ all key points |
 | faithfulness | Claims supported by the sources ÷ all claims in the answer |
 | behavior_correct | The judge's verdict on the expected behavior: answer with citations; decline on unanswerable; correct a false premise; say what's missing on partial |

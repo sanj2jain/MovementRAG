@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""STEP 4: the chat website (Gradio). A thin layer: all the real work happens in rag.py.
+"""STEP 4: the website (Gradio): the chat, then the project dashboard's tabs (dashboard.py) after it.
+A thin layer: all the real work happens in rag.py.
 
   python3 _rag/app.py                      # http://127.0.0.1:7860
   python3 _rag/app.py --host 0.0.0.0       # reachable on your network / a GPU server
   python3 _rag/app.py --share              # temporary public gradio.live link
+  python3 _rag/app.py --chat-only          # without the dashboard tabs (also when dashboard.py is absent)
+
+Online (--share, another --host, or a Hugging Face Space) the dashboard tabs are read-only: the
+index can't be rebuilt and no evaluation can be started from the page.
 
 Needs: the ChromaDB collections (load_chroma.py) and a running OpenAI-compatible model server
 ([llm] in rag_config.toml: Ollama on the Mac, vLLM on a GPU machine).
@@ -82,8 +87,8 @@ def theme() -> gr.themes.Base:
     )
 
 
-def build() -> gr.ChatInterface:
-    """Assemble the page. Separate from main() so tests can build it without starting a server."""
+def chat() -> gr.ChatInterface:
+    """The chat window on its own."""
     c = CFG["llm"]
     return gr.ChatInterface(
         respond,
@@ -109,6 +114,21 @@ def build() -> gr.ChatInterface:
     )
 
 
+def build(dashboard: bool = True) -> gr.Blocks:
+    """Assemble the page: the chat as the first tab, the dashboard's four tabs after it. Separate from
+    main() so tests can build it without starting a server."""
+    if not dashboard or not (RAG / "dashboard.py").exists():   # a --chat-only Space build leaves it out
+        return chat()
+    import dashboard as D                       # here, not at the top: dashboard.py imports theme() from app
+    talk = chat()                               # built outside the page below, so its Options panel and
+    with gr.Blocks(title=CFG["app"]["title"], fill_height=True) as demo:   # inputs stay inside the chat
+        with gr.Tabs(elem_id="mr-tabs"):
+            with gr.Tab("Chat", elem_id="mr-chat-tab"):
+                talk.render()
+            D.tabs(demo)
+    return demo
+
+
 def default_host() -> str:
     """127.0.0.1 on the Mac; on Hugging Face Spaces (SPACE_ID is set there) the server must listen on
     all interfaces. GRADIO_SERVER_NAME, if set, wins either way."""
@@ -122,17 +142,19 @@ def main():
     ap.add_argument("--host", default=default_host())
     ap.add_argument("--port", type=int, default=int(os.environ.get("GRADIO_SERVER_PORT", CFG["app"]["port"])))
     ap.add_argument("--share", action="store_true", help="create a temporary public gradio.live link")
+    ap.add_argument("--chat-only", action="store_true", help="leave out the dashboard tabs")
     a = ap.parse_args()
-    if a.share:                                  # anyone with the link sees this site: hide server internals
+    if a.share or a.host not in ("127.0.0.1", "localhost"):
+        # others can open this site: hide server internals, dashboard read-only
         os.environ["MOVEMENTRAG_PUBLIC"] = "1"
     user, pw = os.environ.get("APP_USERNAME"), os.environ.get("APP_PASSWORD")
     # Open ChromaDB and load the embedding model now, so the first visitor doesn't wait ~20 s for it.
     collection(CFG["build"]["collection"])
     # .queue() lets several people chat at once (up to 8 answers generated in parallel)
-    build().queue(default_concurrency_limit=8).launch(
+    build(dashboard=not a.chat_only).queue(default_concurrency_limit=8).launch(
         server_name=a.host, server_port=a.port, share=a.share,
         auth=(user, pw) if user and pw else None,
-        theme=theme(), css_paths=[CSS])
+        theme=theme(), css_paths=[CSS, RAG / "dashboard.css"])
 
 
 if __name__ == "__main__":

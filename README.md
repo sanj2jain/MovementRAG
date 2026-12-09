@@ -16,14 +16,15 @@ question ─► rewrite follow-ups ─► ChromaDB "movement" (notes, Wikipedia,
 
 | Area | State |
 |---|---|
-| Knowledge base | 82 rewritten notes in 15 topic folders under `notes/`, in a neutral informational voice, with personal information removed |
+| Knowledge base | 82 rewritten notes in 14 topic folders under `notes/`, in a neutral informational voice, with personal information removed |
 | Chunking | `build_chunks.py` → 1,595 chunks: notes, 242 Wikipedia abstracts, 175 people/organisation profiles with Instagram and Wikipedia links |
 | Vector database | ChromaDB with `bge-small` embeddings: `movement` (1,595 chunks) and `culturetube` (6,723 videos) |
 | Question set | 100 approved questions with reference answers, key points and gold chunk IDs (`_rag/questions/`) |
 | RAG pipeline | `_rag/rag.py`: follow-up rewriting, topic filters, numbered sources, Qwen3 with thinking switched off for chat, streaming, citation parsing |
-| Chat website | `_rag/app.py` (Gradio 6): streaming answers, sources under each answer, CultureTube videos, topic filter, saved chat history, 👍/👎 feedback, optional login |
+| Website | `_rag/app.py` (Gradio 6): the chat, with the dashboard's four tabs after it. Chat: streaming answers, sources under each answer, CultureTube videos, topic filter, saved chat history, 👍/👎 feedback, optional login |
 | vLLM | `_rag/serve_vllm.sh` for Qwen3-8B (and Qwen3-32B as judge). Switching servers is one setting. |
 | Evaluation | `_rag/evaluate.py`, a 4-layer scorecard (retrieval, citations, LLM judge, human calibration). Comparison of strategies in [docs/EVALUATION.md](docs/EVALUATION.md). |
+| Dashboard | `_rag/dashboard.py`: index building, method comparison, evidence trace and automated evaluation. Tabs after the chat in `app.py`, or on its own at port 7861. See "The dashboard" below. |
 | Retrieval baseline | hit@6 = 1.00, recall@6 = 0.97, MRR = 0.87 on the 90 answerable questions |
 | NYU HPC | `hpc/` jobs set up and run on Cloud Bursting (vLLM, Qwen3-8B on an A100) |
 | First full evaluation | 100 questions, RAG vs closed book, Qwen3-8B judging itself (`JUDGE=self`). Results in `_rag/eval/` (git-ignored); see below. |
@@ -67,24 +68,42 @@ python3 _rag/load_chroma.py
 # 2. The model (once): install Ollama from ollama.com, then
 ollama pull qwen3:8b
 
-# 3. Chat website → http://127.0.0.1:7860
+# 3. Website → http://127.0.0.1:7860 (the chat, then the dashboard tabs)
 python3 _rag/app.py
 
 # 4. Evaluation
 python3 _rag/evaluate.py --retrieval-only       # no model needed
 python3 _rag/evaluate.py                        # full scorecard → _rag/eval/<timestamp>/report.md
+
+# 5. Dashboard on its own → http://127.0.0.1:7861 (the same tabs, without the chat)
+python3 _rag/dashboard.py
 ```
 
 Quick check from the terminal: `python3 _rag/rag.py "what is the ginga in capoeira?"`.
 
+## The dashboard
+
+The dashboard's four tabs come after the chat in `python3 _rag/app.py` (http://127.0.0.1:7860); `python3 _rag/dashboard.py` opens them on their own at http://127.0.0.1:7861. It reuses `rag.py` and `evaluate.py`, so its numbers are the same ones the chat and the reports use. A status line at the top shows whether the answer model, the judge and ChromaDB are reachable.
+
+| Tab | What it shows | What you can do there |
+|---|---|---|
+| **1 · Index building** | Notes, chunks and vectors; whether ChromaDB matches `chunks.jsonl` and whether notes changed since the last build; chunks by document type and topic; chunk lengths; every note with its chunk count and how many test questions use it | Rebuild (`build_chunks.py` → `load_chroma.py` → `audit_notes.py` → retrieval check) with a live log; search and open any chunk with its metadata |
+| **2 · Method comparison** | Retrieval methods on the 90 answerable test questions, computed live: dense (bge-small), the chat's own pipeline (distance cut-off + de-duplication), BM25 keywords, hybrid (reciprocal rank fusion) and dense + topic filter. Recall/hit/nDCG@k for k = 1–20, a table with 95% CIs and a per-question-type breakdown. Below that, saved runs side by side and a paired comparison (Δ, bootstrap CI and sign test, as `evaluate.py --compare`) | Pick up to four runs from `_rag/eval/`, or any two for the paired test |
+| **3 · Evidence trace** | One question through the pipeline: all 20 candidates with distance and why each was kept or dropped, the exact prompt, the answer with each `[n]` linked to its source, CultureTube picks, and a claim-by-claim groundedness check by the judge. Or any question of a saved run: retrieved chunks marked cited, the answer, key points and claims as judged, next to another run's answer | Change k, max distance and topic filter and re-trace; filter saved runs to misses, wrong behaviour or unsupported claims |
+| **4 · Automated evaluation** | Every run in `_rag/eval/` (including HPC runs after `hpc/sync.sh unpack`), a trend of full judged RAG runs, and a per-run report: headline metrics with CIs, a scorecard by question type, the weakest answers, retrieval misses, and judge-vs-human agreement once `human_labels.csv` is filled in | Start `evaluate.py` (retrieval only, RAG without or with the judge, closed book, or RAG vs closed book with the paired comparison) with a live log and a Stop button |
+
+First results from the method comparison (bge-small index, k = 6): dense retrieval and the chat pipeline score the same (recall@6 0.969, MRR 0.872), the cut-off and de-duplication drop nothing that matters on this set. BM25 alone is weaker (recall@6 0.928, MRR 0.790). Hybrid (dense + BM25) puts the gold chunk higher (MRR 0.890) with recall@6 slightly lower (0.957). That difference is within the confidence intervals, so it's worth testing in a full judged run before switching. Restricting to the question's first topic hurts (recall@6 0.924), because some gold chunks are tagged with a different topic.
+
+**Online it is read-only.** On a share link, on another `--host` or on a Hugging Face Space, the dashboard tabs hide the rebuild and run-evaluation buttons (and refuse those calls), and the groundedness check appears only if a hosted judge is set (`JUDGE_BASE_URL`, `JUDGE_MODEL`). Everything else works: the index, the method comparison, retrieval traces, generated answers and all saved runs. It does show the test questions with their reference answers and every evaluation result, so keep it behind a login or in a private Space while the test set should stay unpublished, or leave it out with `--chat-only`. `dashboard.py` on its own still refuses `--host`/`--share` without `APP_USERNAME`/`APP_PASSWORD`.
+
 ## Putting it online
 
-**Now: a share link from the Mac.** `./deploy/share.sh` runs the chat with Qwen3-8B in Ollama and prints a public `https://<random>.gradio.live` link. It costs nothing, but works only while the script runs and the Mac is awake, changes on every start, and expires after a week. Set `APP_USERNAME`/`APP_PASSWORD` in `.env` so only people you give the login to can use it.
+**Now: a share link from the Mac.** `./deploy/share.sh` runs the website (chat + read-only dashboard; `./deploy/share.sh --chat-only` for the chat alone) with Qwen3-8B in Ollama and prints a public `https://<random>.gradio.live` link. It costs nothing, but works only while the script runs and the Mac is awake, changes on every start, and expires after a week. Set `APP_USERNAME`/`APP_PASSWORD` in `.env` so only people you give the login to can use it.
 
 **Later: a Hugging Face Space.** Gradio Spaces now need a PRO subscription (only static Spaces are free, as of 2026-12-08), and no Inference Provider serves Qwen3-8B, so a Space would use `Qwen/Qwen3-30B-A3B` with pre-paid credits. See [docs/DEPLOY.md](docs/DEPLOY.md):
 
 ```bash
-./deploy/build_space.sh
+./deploy/build_space.sh                 # or --chat-only, without the dashboard and its data
 .venv/bin/hf upload <your-username>/<space-name> build/space . --repo-type space
 ```
 
@@ -127,10 +146,10 @@ APP_PASSWORD=
 
 | Folder | Contents |
 |---|---|
-| `notes/` | The knowledge base: 82 notes in 15 topic folders. The only folder that gets chunked. |
-| `_rag/` | Pipeline, chat app, evaluation, vLLM script, question set, config. See [_rag/README.md](_rag/README.md). |
+| `notes/` | The knowledge base: 82 notes in 14 topic folders. The only folder that gets chunked. |
+| `_rag/` | Pipeline, chat app, evaluation, dashboard, vLLM script, question set, config. See [_rag/README.md](_rag/README.md). |
 | `hpc/` | Slurm jobs and the Jupyter notebook for NYU HPC Cloud Bursting (setup, evaluation, chat on a GPU). See [docs/HPC.md](docs/HPC.md). |
-| `deploy/` | `build_space.sh`, which stages the chat website for Hugging Face Spaces. See [docs/DEPLOY.md](docs/DEPLOY.md). |
+| `deploy/` | `share.sh` (share link from the Mac) and `build_space.sh`, which stages the website for Hugging Face Spaces. See [docs/DEPLOY.md](docs/DEPLOY.md). |
 | `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it all fits together), [EVALUATION.md](docs/EVALUATION.md) (strategies compared, recommended scorecard), [CULTURETUBE.md](docs/CULTURETUBE.md) (video recommendations, citations, site ideas), [HPC.md](docs/HPC.md), [DEPLOY.md](docs/DEPLOY.md), plus the talk drafts [ARTICLE.md](docs/ARTICLE.md) and [MOTIVATION_REPORT.md](docs/MOTIVATION_REPORT.md) |
 | `requirements.txt` | App, retrieval and evaluation dependencies (Mac or Linux) |
 | `requirements-vllm.txt` | The vLLM model server (Linux + NVIDIA only) |

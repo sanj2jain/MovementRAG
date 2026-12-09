@@ -9,8 +9,10 @@ Everything that turns `notes/` into a chat assistant. All settings are in `rag_c
 | `fetch_wikipedia.py` | Fetches Wikipedia abstracts for the titles listed under each topic |
 | `load_chroma.py` | Loads `chunks.jsonl` (collection `movement`) and the CultureTube catalog (collection `culturetube`) into `chroma_db/` |
 | `rag.py` | The pipeline: follow-up rewrite → retrieval → prompt → Qwen3 via an OpenAI-compatible server → citations → video recommendations |
-| `app.py` | Gradio chat website |
+| `app.py` | The website: the chat, then the dashboard tabs (read-only when online; `--chat-only` leaves them out) |
 | `evaluate.py` | Layered evaluation (see `../docs/EVALUATION.md`) |
+| `dashboard.py` | Project dashboard (tabs in `app.py`, or alone on :7861): index building, method comparison, evidence trace, automated evaluation (see the main README) |
+| `dashboard_viz.py`, `dashboard.css` | The dashboard's SVG charts and styles (no plotting library needed) |
 | `audit_notes.py` | Maintenance tool: checks how each note was chunked (missing front matter or headings, tiny or oversized chunks, duplicates) and writes `notes_audit.md`. Run after `build_chunks.py`. |
 | `serve_vllm.sh` | Starts vLLM with Qwen3 on a Linux GPU machine |
 | `questions/` | The 100-question test set (`seed_questions.md` → `convert.py` → `seed_questions.jsonl`) and `FORMAT.md` |
