@@ -131,6 +131,7 @@ APP_PASSWORD=
 | `_rag/` | Pipeline, chat app, evaluation, vLLM script, question set, config. See [_rag/README.md](_rag/README.md). |
 | `hpc/` | Slurm jobs and the Jupyter notebook for NYU HPC Cloud Bursting (setup, evaluation, chat on a GPU). See [docs/HPC.md](docs/HPC.md). |
 | `deploy/` | `build_space.sh`, which stages the chat website for Hugging Face Spaces. See [docs/DEPLOY.md](docs/DEPLOY.md). |
+| `report/` | The final report (`main.pdf`, ACM LaTeX source), the scripts that make its figures, and copies of the evaluation data it uses. See [report/README.md](report/README.md). |
 | `docs/` | [ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it all fits together), [EVALUATION.md](docs/EVALUATION.md) (strategies compared, recommended scorecard), [CULTURETUBE.md](docs/CULTURETUBE.md) (video recommendations, citations, site ideas), [HPC.md](docs/HPC.md), [DEPLOY.md](docs/DEPLOY.md), plus the talk drafts [ARTICLE.md](docs/ARTICLE.md) and [MOTIVATION_REPORT.md](docs/MOTIVATION_REPORT.md) |
 | `requirements.txt` | App, retrieval and evaluation dependencies (Mac or Linux) |
 | `requirements-vllm.txt` | The vLLM model server (Linux + NVIDIA only) |
