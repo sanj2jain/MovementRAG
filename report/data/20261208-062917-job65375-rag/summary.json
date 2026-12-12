@@ -1,0 +1,572 @@
+{
+ "ALL": {
+  "n": 100,
+  "hit@6": 1.0,
+  "hit@6_n": 90,
+  "hit@6_ci": [
+   1.0,
+   1.0
+  ],
+  "recall@6": 0.969,
+  "recall@6_n": 90,
+  "recall@6_ci": [
+   0.941,
+   0.989
+  ],
+  "mrr": 0.872,
+  "mrr_n": 90,
+  "mrr_ci": [
+   0.822,
+   0.921
+  ],
+  "ndcg@6": 0.872,
+  "ndcg@6_n": 90,
+  "ndcg@6_ci": [
+   0.832,
+   0.911
+  ],
+  "citations_valid": 1.0,
+  "citations_valid_n": 100,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": 1.0,
+  "cites_when_expected_n": 90,
+  "cites_when_expected_ci": [
+   1.0,
+   1.0
+  ],
+  "cited_gold_rate": 0.757,
+  "cited_gold_rate_n": 90,
+  "cited_gold_rate_ci": [
+   0.702,
+   0.815
+  ],
+  "keypoint_recall": 0.799,
+  "keypoint_recall_n": 95,
+  "keypoint_recall_ci": [
+   0.745,
+   0.846
+  ],
+  "faithfulness": 0.96,
+  "faithfulness_n": 95,
+  "faithfulness_ci": [
+   0.919,
+   0.991
+  ],
+  "behavior_correct": 0.632,
+  "behavior_correct_n": 95,
+  "behavior_correct_ci": [
+   0.526,
+   0.726
+  ],
+  "declined": 0.0,
+  "declined_n": 95,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 2.396,
+  "latency_s_n": 100,
+  "latency_s_ci": [
+   2.192,
+   2.601
+  ]
+ },
+ "factual": {
+  "n": 36,
+  "hit@6": 1.0,
+  "hit@6_n": 36,
+  "hit@6_ci": [
+   1.0,
+   1.0
+  ],
+  "recall@6": 1.0,
+  "recall@6_n": 36,
+  "recall@6_ci": [
+   1.0,
+   1.0
+  ],
+  "mrr": 0.859,
+  "mrr_n": 36,
+  "mrr_ci": [
+   0.771,
+   0.933
+  ],
+  "ndcg@6": 0.885,
+  "ndcg@6_n": 36,
+  "ndcg@6_ci": [
+   0.821,
+   0.941
+  ],
+  "citations_valid": 1.0,
+  "citations_valid_n": 36,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": 1.0,
+  "cites_when_expected_n": 36,
+  "cites_when_expected_ci": [
+   1.0,
+   1.0
+  ],
+  "cited_gold_rate": 0.843,
+  "cited_gold_rate_n": 36,
+  "cited_gold_rate_ci": [
+   0.769,
+   0.912
+  ],
+  "keypoint_recall": 0.771,
+  "keypoint_recall_n": 35,
+  "keypoint_recall_ci": [
+   0.695,
+   0.848
+  ],
+  "faithfulness": 1.0,
+  "faithfulness_n": 32,
+  "faithfulness_ci": [
+   1.0,
+   1.0
+  ],
+  "behavior_correct": 0.6,
+  "behavior_correct_n": 35,
+  "behavior_correct_ci": [
+   0.429,
+   0.771
+  ],
+  "declined": 0.0,
+  "declined_n": 35,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 2.136,
+  "latency_s_n": 36,
+  "latency_s_ci": [
+   1.777,
+   2.496
+  ]
+ },
+ "explanatory": {
+  "n": 29,
+  "hit@6": 1.0,
+  "hit@6_n": 29,
+  "hit@6_ci": [
+   1.0,
+   1.0
+  ],
+  "recall@6": 0.948,
+  "recall@6_n": 29,
+  "recall@6_ci": [
+   0.879,
+   1.0
+  ],
+  "mrr": 0.885,
+  "mrr_n": 29,
+  "mrr_ci": [
+   0.793,
+   0.966
+  ],
+  "ndcg@6": 0.874,
+  "ndcg@6_n": 29,
+  "ndcg@6_ci": [
+   0.796,
+   0.937
+  ],
+  "citations_valid": 1.0,
+  "citations_valid_n": 29,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": 1.0,
+  "cites_when_expected_n": 29,
+  "cites_when_expected_ci": [
+   1.0,
+   1.0
+  ],
+  "cited_gold_rate": 0.698,
+  "cited_gold_rate_n": 29,
+  "cited_gold_rate_ci": [
+   0.595,
+   0.796
+  ],
+  "keypoint_recall": 0.765,
+  "keypoint_recall_n": 28,
+  "keypoint_recall_ci": [
+   0.654,
+   0.86
+  ],
+  "faithfulness": 1.0,
+  "faithfulness_n": 29,
+  "faithfulness_ci": [
+   1.0,
+   1.0
+  ],
+  "behavior_correct": 0.714,
+  "behavior_correct_n": 28,
+  "behavior_correct_ci": [
+   0.536,
+   0.857
+  ],
+  "declined": 0.0,
+  "declined_n": 28,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 2.863,
+  "latency_s_n": 29,
+  "latency_s_ci": [
+   2.605,
+   3.142
+  ]
+ },
+ "synthesis": {
+  "n": 6,
+  "hit@6": 1.0,
+  "hit@6_n": 6,
+  "hit@6_ci": [
+   1.0,
+   1.0
+  ],
+  "recall@6": 0.833,
+  "recall@6_n": 6,
+  "recall@6_ci": [
+   0.667,
+   1.0
+  ],
+  "mrr": 0.783,
+  "mrr_n": 6,
+  "mrr_ci": [
+   0.517,
+   1.0
+  ],
+  "ndcg@6": 0.704,
+  "ndcg@6_n": 6,
+  "ndcg@6_ci": [
+   0.574,
+   0.859
+  ],
+  "citations_valid": 1.0,
+  "citations_valid_n": 6,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": 1.0,
+  "cites_when_expected_n": 6,
+  "cites_when_expected_ci": [
+   1.0,
+   1.0
+  ],
+  "cited_gold_rate": 0.639,
+  "cited_gold_rate_n": 6,
+  "cited_gold_rate_ci": [
+   0.417,
+   0.861
+  ],
+  "keypoint_recall": 0.833,
+  "keypoint_recall_n": 6,
+  "keypoint_recall_ci": [
+   0.667,
+   0.958
+  ],
+  "faithfulness": 1.0,
+  "faithfulness_n": 6,
+  "faithfulness_ci": [
+   1.0,
+   1.0
+  ],
+  "behavior_correct": 0.333,
+  "behavior_correct_n": 6,
+  "behavior_correct_ci": [
+   0.0,
+   0.667
+  ],
+  "declined": 0.0,
+  "declined_n": 6,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 3.543,
+  "latency_s_n": 6,
+  "latency_s_ci": [
+   3.027,
+   4.015
+  ]
+ },
+ "person": {
+  "n": 8,
+  "hit@6": 1.0,
+  "hit@6_n": 8,
+  "hit@6_ci": [
+   1.0,
+   1.0
+  ],
+  "recall@6": 1.0,
+  "recall@6_n": 8,
+  "recall@6_ci": [
+   1.0,
+   1.0
+  ],
+  "mrr": 0.854,
+  "mrr_n": 8,
+  "mrr_ci": [
+   0.646,
+   1.0
+  ],
+  "ndcg@6": 0.859,
+  "ndcg@6_n": 8,
+  "ndcg@6_ci": [
+   0.733,
+   0.962
+  ],
+  "citations_valid": 1.0,
+  "citations_valid_n": 8,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": 1.0,
+  "cites_when_expected_n": 8,
+  "cites_when_expected_ci": [
+   1.0,
+   1.0
+  ],
+  "cited_gold_rate": 0.667,
+  "cited_gold_rate_n": 8,
+  "cited_gold_rate_ci": [
+   0.479,
+   0.854
+  ],
+  "keypoint_recall": 0.778,
+  "keypoint_recall_n": 6,
+  "keypoint_recall_ci": [
+   0.708,
+   0.875
+  ],
+  "faithfulness": 0.952,
+  "faithfulness_n": 7,
+  "faithfulness_ci": [
+   0.857,
+   1.0
+  ],
+  "behavior_correct": 0.333,
+  "behavior_correct_n": 6,
+  "behavior_correct_ci": [
+   0.0,
+   0.667
+  ],
+  "declined": 0.0,
+  "declined_n": 6,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 2.447,
+  "latency_s_n": 8,
+  "latency_s_ci": [
+   2.019,
+   2.921
+  ]
+ },
+ "comparison": {
+  "n": 9,
+  "hit@6": 1.0,
+  "hit@6_n": 9,
+  "hit@6_ci": [
+   1.0,
+   1.0
+  ],
+  "recall@6": 0.963,
+  "recall@6_n": 9,
+  "recall@6_ci": [
+   0.889,
+   1.0
+  ],
+  "mrr": 0.926,
+  "mrr_n": 9,
+  "mrr_ci": [
+   0.778,
+   1.0
+  ],
+  "ndcg@6": 0.921,
+  "ndcg@6_n": 9,
+  "ndcg@6_ci": [
+   0.779,
+   1.0
+  ],
+  "citations_valid": 1.0,
+  "citations_valid_n": 9,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": 1.0,
+  "cites_when_expected_n": 9,
+  "cites_when_expected_ci": [
+   1.0,
+   1.0
+  ],
+  "cited_gold_rate": 0.841,
+  "cited_gold_rate_n": 9,
+  "cited_gold_rate_ci": [
+   0.674,
+   1.0
+  ],
+  "keypoint_recall": 0.938,
+  "keypoint_recall_n": 8,
+  "keypoint_recall_ci": [
+   0.844,
+   1.0
+  ],
+  "faithfulness": 1.0,
+  "faithfulness_n": 9,
+  "faithfulness_ci": [
+   1.0,
+   1.0
+  ],
+  "behavior_correct": 0.75,
+  "behavior_correct_n": 8,
+  "behavior_correct_ci": [
+   0.375,
+   1.0
+  ],
+  "declined": 0.0,
+  "declined_n": 8,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 2.603,
+  "latency_s_n": 9,
+  "latency_s_ci": [
+   2.242,
+   3.002
+  ]
+ },
+ "how_to": {
+  "n": 2,
+  "hit@6": 1.0,
+  "hit@6_n": 2,
+  "hit@6_ci": [
+   1.0,
+   1.0
+  ],
+  "recall@6": 1.0,
+  "recall@6_n": 2,
+  "recall@6_ci": [
+   1.0,
+   1.0
+  ],
+  "mrr": 1.0,
+  "mrr_n": 2,
+  "mrr_ci": [
+   1.0,
+   1.0
+  ],
+  "ndcg@6": 0.96,
+  "ndcg@6_n": 2,
+  "ndcg@6_ci": [
+   0.92,
+   1.0
+  ],
+  "citations_valid": 1.0,
+  "citations_valid_n": 2,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": 1.0,
+  "cites_when_expected_n": 2,
+  "cites_when_expected_ci": [
+   1.0,
+   1.0
+  ],
+  "cited_gold_rate": 0.417,
+  "cited_gold_rate_n": 2,
+  "cited_gold_rate_ci": [
+   0.333,
+   0.5
+  ],
+  "keypoint_recall": 0.9,
+  "keypoint_recall_n": 2,
+  "keypoint_recall_ci": [
+   0.8,
+   1.0
+  ],
+  "faithfulness": 1.0,
+  "faithfulness_n": 2,
+  "faithfulness_ci": [
+   1.0,
+   1.0
+  ],
+  "behavior_correct": 0.5,
+  "behavior_correct_n": 2,
+  "behavior_correct_ci": [
+   0.0,
+   1.0
+  ],
+  "declined": 0.0,
+  "declined_n": 2,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 2.77,
+  "latency_s_n": 2,
+  "latency_s_ci": [
+   2.49,
+   3.05
+  ]
+ },
+ "unanswerable": {
+  "n": 10,
+  "hit@6": null,
+  "recall@6": null,
+  "mrr": null,
+  "ndcg@6": null,
+  "citations_valid": 1.0,
+  "citations_valid_n": 10,
+  "citations_valid_ci": [
+   1.0,
+   1.0
+  ],
+  "cites_when_expected": null,
+  "cited_gold_rate": null,
+  "keypoint_recall": 0.85,
+  "keypoint_recall_n": 10,
+  "keypoint_recall_ci": [
+   0.65,
+   1.0
+  ],
+  "faithfulness": 0.65,
+  "faithfulness_n": 10,
+  "faithfulness_ci": [
+   0.35,
+   0.9
+  ],
+  "behavior_correct": 0.8,
+  "behavior_correct_n": 10,
+  "behavior_correct_ci": [
+   0.5,
+   1.0
+  ],
+  "declined": 0.0,
+  "declined_n": 10,
+  "declined_ci": [
+   0.0,
+   0.0
+  ],
+  "latency_s": 0.982,
+  "latency_s_n": 10,
+  "latency_s_ci": [
+   0.693,
+   1.389
+  ]
+ }
+}

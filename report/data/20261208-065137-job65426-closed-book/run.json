@@ -1,0 +1,43 @@
+{
+ "timestamp": "2026-12-08T01:59:56",
+ "mode": "closed book (no retrieval)",
+ "k": 6,
+ "questions": 100,
+ "args": {
+  "retrieval_only": false,
+  "no_judge": false,
+  "k": 6,
+  "limit": null,
+  "ids": null,
+  "types": null,
+  "workers": 8,
+  "human_sample": 20,
+  "agreement": null,
+  "no_retrieval": true,
+  "compare": null,
+  "out": "_rag/eval/20261208-065137-job65426-closed-book"
+ },
+ "embedding": "bge",
+ "retrieval": {
+  "k": 6,
+  "fetch_k": 20,
+  "max_distance": 0.55,
+  "rewrite_followups": true
+ },
+ "model": "Qwen/Qwen3-8B",
+ "base_url": "http://localhost:8000/v1",
+ "llm_settings": {
+  "temperature": 0.3,
+  "max_tokens": 800,
+  "disable_thinking": true
+ },
+ "system_prompt": "You answer questions about dance and movement. Start with the direct answer.\nKeep it under 200 words. If you don't know the answer, say so plainly and don't guess.",
+ "judge": {
+  "model": "Qwen/Qwen3-8B",
+  "base_url": "http://localhost:8000/v1",
+  "temperature": 0.0,
+  "max_tokens": 1200,
+  "disable_thinking": false
+ },
+ "bootstrap_resamples": 2000
+}

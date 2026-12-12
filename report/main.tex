@@ -1,0 +1,331 @@
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+
+\settopmatter{printacmref=false, printccs=false, printfolios=true}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+\newcommand{\metric}[1]{\textsf{#1}}
+\setlength{\emergencystretch}{2.5em}
+\tolerance=2000
+
+\begin{document}
+
+\title{MovementRAG: Grounded, Cited Question Answering over a Curated Dance and Movement Knowledge Base with an Open-Weight 8B Model}
+\subtitle{Final Report, CSCI-GA 3033-091: Introduction to LLM-Based Generative AI Systems, Fall 2026}
+
+\author{Sanjana Jain}
+\email{sj5304@nyu.edu}
+\affiliation{%
+  \institution{New York University}
+  \city{New York}
+  \state{NY}
+  \country{USA}}
+
+\begin{abstract}
+General-purpose language models answer questions about dance traditions fluently but often without grounding or attribution, a serious problem in a domain where lineage and cultural context matter. MovementRAG is a retrieval-augmented question-answering system that answers from a curated corpus of 82 rewritten notes, 242 Wikipedia abstracts and 175 people and organisation profiles (1,595 chunks), cites its sources, and recommends videos from a 6,723-video catalogue. It runs entirely on open weights: Qwen3-8B served by vLLM on an NYU HPC A100 or by Ollama on a laptop, \texttt{bge-small} embeddings and ChromaDB. On a hand-built set of 100 questions with reference answers, key points and gold chunk labels, retrieval raises judged key-point recall from 0.25 to 0.79 (paired $\Delta = +0.54$, 95\% CI [0.47, 0.62]) and faithfulness to the corpus from 0.45 to 0.95 compared with the same model without retrieval, while reducing mean latency from 3.4\,s to 2.4\,s. A repeat run reproduces these effects. Retrieval ablations show that the deployed dense retriever (recall@6 = 0.97) beats BM25 and a smaller embedding model, and that reciprocal rank fusion gives no significant gain at $k=6$. Error analysis finds two remaining failure modes: answering out-of-scope questions from loosely related sources (2 of 10 unanswerable questions), and an LLM judge that grades its own model and mislabels refusals and incomplete answers. We report these limits explicitly and outline the evaluation work needed before broader claims.
+\end{abstract}
+
+\keywords{retrieval-augmented generation, domain question answering, dance, cultural heritage, LLM evaluation, open-weight models}
+
+\maketitle
+
+% ======================================================================
+\section{Introduction}
+
+Domain-specialised language models have so far appeared where a field has both money and large machine-readable archives: finance \cite{wu2023bloomberggpt}, medicine \cite{singhal2023medpalm}, law and code. Embodied culture has neither. A dance tradition lives in teachers, oral history, video and a small amount of notation. When a general model is asked what the \emph{ginga} is in capoeira, or why the punking roots of waacking matter to its community, it tends to produce a confident, unsourced answer that may be partly wrong. In cultural knowledge a fluent, wrong answer can do more damage than none, because it can erase or misattribute a lineage.
+
+Research on movement and music is advancing quickly, but on the generation and perception side: diffusion models generate dance from music \cite{tseng2023edge}, LLMs write movement instructions as a ``pseudo-choreographer'' \cite{wang2025dancechat}, single foundation models now understand music \cite{jiang2025mufun}, and motion capture is being segmented into ``kinemes'' tagged with place \cite{utaustin2026movement}. None of these provides a grounded, cited text layer that explains what a movement is, where it comes from and in what context it belongs. DanceChat's authors name exactly this gap: their LLMs are not specialised for dance \cite{wang2025dancechat}.
+
+MovementRAG is a first, deliberately small version of that layer. Instead of pretraining a domain model, which BloombergGPT did with 569B tokens and 512 GPUs \cite{wu2023bloomberggpt}, it applies the same lesson, that curated domain data matters most, at inference time through retrieval-augmented generation (RAG) \cite{lewis2020rag}.
+
+\paragraph{Research questions.}
+\begin{description}
+  \item[RQ1] Does retrieval over a small curated corpus make an open-weight 8B model answer dance and movement questions more completely and more faithfully than the same model without retrieval?
+  \item[RQ2] Which retrieval configuration (embedding model, lexical vs.\ dense vs.\ hybrid search, number of chunks $k$) finds the evidence most reliably?
+  \item[RQ3] Does the system decline questions its sources do not cover, and can that be measured reliably with an open-weight LLM judge?
+\end{description}
+
+\paragraph{Hypotheses.} We expected (H1) large gains in key-point recall and faithfulness from retrieval, because the reference answers come from the notes, which the model has not seen; (H2) dense retrieval to beat BM25 on paraphrased questions, with hybrid fusion adding a small gain; and (H3) declining to be the weakest behaviour, because retrieval always returns \emph{some} nearby passages. H1 assumes the question set reflects real information needs; Section~\ref{sec:limits} discusses why that assumption is only partly met.
+
+\paragraph{Contributions.}
+(1) A working, open-weight RAG application for dance and movement knowledge with citations, topic filters, follow-up rewriting and video recommendations, runnable on a laptop or an HPC GPU (Section~\ref{sec:system}).
+(2) A curated corpus and a 100-question evaluation set with reference answers, key points, gold chunk IDs and question types, including deliberately unanswerable questions (Section~\ref{sec:data}).
+(3) A four-layer evaluation (retrieval, citations, LLM judge, human calibration) with paired bootstrap intervals and sign tests, a closed-book baseline and retrieval ablations (Sections~\ref{sec:method}--\ref{sec:results}).
+(4) An error analysis that separates model failures from judge failures (Section~\ref{sec:errors}).
+The language model, embedding models, vector database and serving engines are third-party components; the corpus, question set, pipeline, evaluation code and analysis are this project's work.
+
+% ======================================================================
+\section{Background and Related Work}
+\label{sec:related}
+
+\paragraph{Domain language models.} BloombergGPT trained a 50B-parameter model on roughly half curated financial text and attributes its success first to data curation, then tokenizer, then architecture; it also built internal evaluations because public benchmarks did not reflect actual use \cite{wu2023bloomberggpt}. Med-PaLM similarly relied on domain-specific evaluation with expert review \cite{singhal2023medpalm}. Both approaches assume large budgets and proprietary data. For a single student with no pretraining budget, the transferable lessons are curation and domain-specific evaluation, not scale. Bloomberg kept its weights closed to protect its data; for community-owned cultural knowledge the opposite choice (open weights, visible sources) is more appropriate, a position also taken by the UT Austin movement-language project's funder \cite{utaustin2026movement}.
+
+\paragraph{Retrieval-augmented generation.} RAG conditions generation on retrieved passages, which supplies knowledge the model lacks and makes answers traceable \cite{lewis2020rag}. Retrieval may be lexical, as in BM25 \cite{robertson2009bm25}, or dense, using learned embeddings \cite{karpukhin2020dpr,reimers2019sbert}. Dense retrievers handle paraphrase but can miss rare exact terms such as names of steps or rhythmic cycles (\emph{tihai}, \emph{tala}), which lexical search matches directly; reciprocal rank fusion (RRF) combines both without score calibration \cite{cormack2009rrf}. We compare all three rather than assuming one, because our corpus is full of non-English technical vocabulary where the trade-off is not obvious. Language models also use long contexts unevenly \cite{liu2024lost}, which argues against simply passing many chunks; $k$ must be chosen empirically. Self-RAG trains the model to decide when to retrieve and to critique its own output \cite{asai2024selfrag}; it requires fine-tuning, which is out of scope here, but it motivates measuring when retrieval misleads the model.
+
+\paragraph{Attribution and abstention.} Answers with citations let a reader verify claims, but citations can be present without supporting the claim; ALCE evaluates both citation recall and precision \cite{gao2023alce}. SQuAD~2.0 established that a QA system must also recognise unanswerable questions \cite{rajpurkar2018squad2}. Hallucination, fluent content not supported by the input, is the central risk for generative systems \cite{ji2023hallucination}. These works shaped two design decisions: every answer cites numbered sources that are checked mechanically, and the question set includes plausible out-of-corpus questions.
+
+\paragraph{Evaluating RAG\@.} Lexical overlap metrics (BLEU, ROUGE) correlate poorly with the correctness of paragraph-length explanations. Fine-grained claim checking (FActScore \cite{min2023factscore}) and RAG-specific frameworks (RAGAS \cite{es2024ragas}, ARES \cite{saadfalcon2024ares}) instead split evaluation into context relevance, faithfulness and answer quality, usually with an LLM judge. LLM judges agree well with humans on many tasks \cite{zheng2023judge} but show position bias \cite{wang2023fair} and self-preference \cite{panickssery2024selfpref}. We adopt the decomposition of RAGAS and ARES but implement it with two short, inspectable prompts on an open-weight judge rather than a library tied to a closed API, and we treat judge scores as provisional until checked against human labels.
+
+\paragraph{AI for dance and movement.} EDGE generates editable, physically plausible dance with a diffusion model and found that standard automatic metrics disagreed with human raters; its authors call dance quality ``culturally specific'' \cite{tseng2023edge}. EDGE and DanceChat both train on AIST++, which covers 10 street-dance genres \cite{li2021aist}. DanceChat uses text as the bridge from music to movement \cite{wang2025dancechat}; MuFun unifies music understanding on the same Qwen3-8B backbone used here \cite{jiang2025mufun}; and the UT Austin project tags motion units with geography \cite{utaustin2026movement}. These systems handle \emph{how} bodies move. None handles \emph{what a movement means} or cites where that knowledge comes from, which is the gap MovementRAG addresses at small scale. MovementRAG is complementary to them, not a competitor: its text output could in future condition a generator of the DanceChat kind.
+
+% ======================================================================
+\section{Proposal Alignment and Scope}
+\label{sec:scope}
+
+The proposal envisioned a multimodal system that would also understand music audio and dance video and possibly generate movement with diffusion models. Two constraints narrowed it to the text knowledge layer plus video recommendations. First, data: labelled music--movement--text data barely exists outside a few street styles \cite{li2021aist}, and building it means collecting, segmenting and annotating video, a project in itself. Second, compute: multimodal or diffusion training did not fit one semester. The knowledge layer is the component the other modalities would depend on, so it was built and evaluated first. Videos are recommended from the CultureTube catalogue but are not used as evidence. The proposal discussion with the TAs did not produce specific feedback that required changes, so no feedback items are addressed separately here. The research question on the final slides (RQ1 and RQ3 above) is the one this report evaluates.
+
+% ======================================================================
+\section{System Design}
+\label{sec:system}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, node distance=4mm,
+  box/.style={draw, rounded corners=2pt, align=center, text width=19mm, minimum height=9mm, inner sep=2pt, fill=white},
+  store/.style={box, fill=black!7, text width=28mm},
+  arr/.style={-{Stealth[length=1.6mm]}, semithick}]
+  \node[box] (q) {User question\\(+ chat history)};
+  \node[box, right=of q] (rw) {Follow-up rewrite\\(LLM, standalone)};
+  \node[box, right=of rw] (ret) {Dense top-$k$\\$k{=}6$, $d{\le}0.55$,\\de-duplicate};
+  \node[box, right=of ret] (prompt) {Prompt: rules +\\numbered sources\\{[1]}\ldots{[6]}};
+  \node[box, right=of prompt] (llm) {Qwen3-8B\\vLLM (A100, bf16)\\or Ollama (4-bit)};
+  \node[box, right=of llm] (ans) {Cited answer +\\source list};
+  \node[box, right=of ans] (ui) {Gradio chat:\\ratings, JSONL log};
+  \node[store, below=5mm of ret] (db) {ChromaDB \texttt{movement}\\1,595 chunks, bge-small\\notes, Wikipedia, profiles};
+  \node[store, below=5mm of ans] (ct) {ChromaDB \texttt{culturetube}\\6,723 video records\\(never cited)};
+  \foreach \a/\b in {q/rw, rw/ret, ret/prompt, prompt/llm, llm/ans, ans/ui} \draw[arr] (\a) -- (\b);
+  \draw[arr] (db) -- (ret);
+  \draw[arr] (ct.east) -| node[pos=0.75, right, align=left]{3 videos} (ui.south);
+  \draw[arr, dashed] (ans.south) -- node[right, align=left, xshift=1mm]{question +\\top titles} (ct.north);
+\end{tikzpicture}
+\caption{MovementRAG pipeline. Notes, Wikipedia abstracts and profiles are chunked once and embedded into one collection; video metadata sits in a separate collection that is used only for recommendations, never as evidence. Both model servers expose the same OpenAI-compatible API, so the code is identical on a laptop and on an A100.}
+\label{fig:arch}
+\Description{Flow diagram: user question, follow-up rewrite, dense retrieval from the movement collection, prompt with numbered sources, Qwen3-8B, cited answer, and Gradio chat; video recommendations come from a separate CultureTube collection.}
+\end{figure*}
+
+Figure~\ref{fig:arch} shows how a question moves through the system. Each design choice was made for a stated reason.
+
+\paragraph{Corpus and chunking.} Notes are split along their Markdown headings into chunks of at most 250 words (about 330 tokens, inside the 512-token limit of the embedding model); sections under 40 words are merged into the next one. Each chunk keeps its title and heading path (``Waacking and Punking $>$ Origins'') as its first line, so the model and the user see where it comes from. Chunks carry metadata: source file, document type (topic note, person, step list, reference, table row, profile), the people mentioned, and a boolean flag for each of 15 topics, which lets the chat filter by topic with a ChromaDB \texttt{where} clause. Every row of the ``Notable Pioneers and Companies'' table becomes its own chunk, so ``who is'' questions retrieve one person rather than a whole table.
+
+\paragraph{Retrieval.} Questions are embedded with \texttt{bge-small-en-v1.5} from BAAI (384 dimensions, runs on CPU) \cite{xiao2023cpack} and matched by cosine distance in ChromaDB \cite{chromadb}. The retriever fetches 20 candidates, drops those with distance above 0.55 and exact duplicates, and keeps the top $k=6$. In a conversation, a follow-up such as ``who renamed it?'' is first rewritten by the LLM into a standalone question, so that retrieval knows what ``it'' refers to.
+
+\paragraph{Generation.} The generator is Qwen3-8B \cite{yang2025qwen3}, chosen over Llama~3.1 8B, Gemma~3 12B, Mistral/Ministral, Phi-4 and DeepSeek-R1-Distill-Qwen-7B because it is Apache-2.0 licensed and ungated (no access token on the cluster), has a 32K native context, supports switching its reasoning (``thinking'') mode on and off with one flag, is supported by both serving engines, and has a larger sibling (Qwen3-32B) in the same family that can act as a judge. Reasoning is switched off for chat to keep latency low; temperature is 0.3 and answers are capped at 800 tokens. The system prompt is three sentences: answer only from the numbered sources, start with the direct answer and cite as [1], [2], keep it under 200 words, and if the sources do not cover the question, say so and do not guess. Citation markers are parsed and mapped back to sources; markers that point to no source are detectable by rule.
+
+\paragraph{Serving.} Two OpenAI-compatible servers run the same model: Ollama \cite{ollama} with a 4-bit GGUF build (about 5\,GB) on a laptop for development and the live demo, and vLLM~0.11 \cite{kwon2023vllm} in bf16 on an NVIDIA A100 40\,GB on NYU HPC (Slurm, Singularity) for evaluation. vLLM's paged KV cache and continuous batching allow about eight parallel requests, and automatic prefix caching reused the shared system prompt (18--42\% prefix-cache hit rate in our logs). All reported numbers come from the vLLM/bf16 configuration; the 4-bit demo model was not evaluated separately.
+
+\paragraph{Interface.} A Gradio~6 \cite{gradio} chat streams answers, lists the sources under each answer with links, shows three CultureTube video recommendations that open in the catalogue's own player, supports a topic filter, and logs each answer with its sources and the user's thumbs-up/down rating to JSONL for later evaluation. An optional login protects the temporary public share link used for the demo.
+
+% ======================================================================
+\section{Data}
+\label{sec:data}
+
+\paragraph{Knowledge base.} The 82 notes were written by the author from dance classes, workshops, reading and research, and organised into 15 topic folders: Indian classical and folk dance, hip-hop and street styles, waacking, contemporary and modern, jazz and ballet, world dance, theory and anthropology, body and training, choreography and improvisation, musicality, performance and storytelling, philosophy, pedagogy and arts movements. Before indexing, every note was rewritten into a neutral informational voice; personal details about private individuals were removed, and teachers' words were kept only as attributed quotes. An audit script flags tiny chunks, overlong sections and duplicate content across notes. The notes yield 1,178 chunks. Two external sources add context: 242 English Wikipedia abstracts selected per topic in the configuration file, and 175 people and organisation profiles with public Instagram and Wikipedia links, giving 1,595 chunks with a mean length of 103 words. Coverage is uneven: it is deep for waacking, Indian classical dance and dance anthropology and thin for many world traditions.
+
+\paragraph{Evaluation set.} We wrote 100 questions in seven types (Table~\ref{tab:types}): factual (36), explanatory (29), comparison (9), person (8), synthesis (6), how-to (2) and unanswerable (10). Each answerable question has a reference answer, 2--5 key points that a correct answer must state (mean 3.4), and the IDs of the gold chunks that contain the answer. The unanswerable questions are plausible and close to the corpus, for example the structure of \emph{Alarippu} in Bharatanatyam or the bols of Rupak taal, but no chunk answers them. Difficulty was labelled easy (27), medium (61) or hard (12). All 100 were reviewed and approved by hand. Because the questions were written while looking at the notes, many share their wording, which makes retrieval easier than for real users; this is the main threat to external validity (Section~\ref{sec:limits}). No question or note was used to tune prompts or models, as no training took place.
+
+% ======================================================================
+\section{Methodology}
+\label{sec:method}
+
+\paragraph{Systems compared.} \emph{RAG} is the full pipeline in Section~\ref{sec:system}. The \emph{closed-book} baseline uses the same model, sampling settings and question, but no sources, and a prompt with the same rules minus citations. Retrieval still runs in closed-book mode, but only the judge sees the chunks, so that faithfulness in both systems means ``supported by the corpus''. A true fact that the notes do not contain therefore counts as unsupported in both systems; this measures grounding, not world knowledge. Unanswerable questions are not scored for behaviour in closed-book mode, since they are outside the notes, not unknowable.
+
+\paragraph{Metrics.} The scorecard has four layers, so that a low number points to the stage that failed.
+\emph{Layer 1, retrieval} (no LLM): \metric{hit@k}, \metric{recall@k} (share of gold chunks in the top $k$), \metric{MRR} over the top 20, and \metric{nDCG@k}.
+\emph{Layer 2, citations} (rules): whether every [$n$] refers to a real source, whether answerable questions cite anything, and the share of cited chunks that are gold.
+\emph{Layer 3, judge}: \metric{key-point recall} (key points stated / all key points), \metric{faithfulness} (claims supported by the provided chunks / all claims) and \metric{correct behaviour} (answer with citations for answerable questions; decline for unanswerable ones).
+\emph{Layer 4, human calibration}: 20 sampled answers exported with the judge's verdicts for hand labelling, and an agreement script.
+Latency is wall time per answer, retrieval included.
+
+\paragraph{Judge.} The judge is a second instance of Qwen3-8B with reasoning on and temperature 0, given two separate prompts per answer: one grades key points and behaviour against the reference, the other splits the answer into claims and checks each against the numbered sources. If the reply contains no valid JSON, the judge is asked once more; if that also fails, the question is excluded from layer 3 for that run. Using the generator as its own judge is a known weakness \cite{panickssery2024selfpref}; it was a resource decision (the planned Qwen3-32B-AWQ judge needs two A100s), and we audit it in Section~\ref{sec:judge}.
+
+\paragraph{Statistics.} Each mean is reported with a 95\% percentile bootstrap interval over questions (2,000 resamples, fixed seed). RAG and closed book are compared per question: we report the mean paired difference with a paired bootstrap interval, the number of questions that improved or worsened, and a two-sided exact sign test. A difference is treated as real only if its interval excludes zero. The full RAG vs.\ closed-book evaluation was run twice (HPC jobs 65426 and 65375) to check run-to-run variation.
+
+\paragraph{Procedure and iteration.} No model was trained or fine-tuned; development iterated on retrieval and orchestration settings instead. The notes audit was used to find and fix tiny, overlong and duplicated chunks; \texttt{bge-small} was chosen over ChromaDB's default embedding model (\texttt{all-MiniLM-L6-v2} \cite{wang2020minilm}); reasoning is disabled for the generator to keep chat responses fast; and three 10-question pilot runs on HPC (jobs 65195, 65280, 65310) were used to debug the evaluation pipeline before the full runs. The retrieval ablations in Section~\ref{sec:ablation} were run afterwards with \texttt{\_rag/ablate\_retrieval.py} on a laptop CPU, holding the 90 answerable questions fixed. Because they use the same questions that motivated the deployed configuration, they confirm that choice rather than test it on held-out data.
+
+% ======================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{RQ1: Does retrieval help?}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/closed_vs_rag.pdf}
+  \caption{Closed book vs.\ RAG, same model (Qwen3-8B, bf16, vLLM), job 65426. Means over the questions where both runs have a score ($n$ below each pair); bars are 95\% bootstrap intervals. Judge: Qwen3-8B (self).}
+  \label{fig:main}
+  \Description{Dot plot with confidence intervals. Key-point recall 0.25 closed book vs 0.79 RAG; faithfulness 0.45 vs 0.95; correct behaviour 0.28 vs 0.59.}
+\end{figure}
+
+\begin{table}[t]
+  \caption{Paired comparison, closed book (A) vs.\ RAG (B). $\Delta$ = B $-$ A per question with 95\% paired bootstrap CI; +/$-$ = questions better/worse with RAG; all sign tests $p < 0.001$. Latency in seconds; lower is better.}
+  \label{tab:main}
+  \small
+  \begin{tabular}{@{}lrrrrc@{}}
+    \toprule
+    Metric & $n$ & A & B & $\Delta$ [95\% CI] & +/$-$ \\
+    \midrule
+    \multicolumn{6}{@{}l}{\emph{Main run (job 65426)}}\\
+    Key-point recall & 96 & 0.25 & 0.79 & +0.54 [0.47, 0.62] & 80/4 \\
+    Faithfulness     & 78 & 0.45 & 0.95 & +0.50 [0.41, 0.59] & 60/2 \\
+    Correct behaviour& 86 & 0.28 & 0.59 & +0.31 [0.19, 0.45] & 34/7 \\
+    Latency (s)      & 100 & 3.39 & 2.41 & $-$0.97 [$-$1.19, $-$0.74] & -- \\
+    \midrule
+    \multicolumn{6}{@{}l}{\emph{Repeat run (job 65375)}}\\
+    Key-point recall & 95 & 0.23 & 0.80 & +0.57 [0.49, 0.63] & 80/4 \\
+    Faithfulness     & 77 & 0.49 & 0.95 & +0.46 [0.37, 0.55] & 58/1 \\
+    Correct behaviour& 85 & 0.15 & 0.61 & +0.46 [0.34, 0.58] & 42/3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Retrieval improves every quality metric by a wide margin (Figure~\ref{fig:main}, Table~\ref{tab:main}), supporting H1. Key-point recall more than triples, and faithfulness to the corpus roughly doubles. Every interval excludes zero, and on key-point recall 80 questions improve against 4 that get worse. The repeat run reproduces the RAG scores within 0.02; the closed-book behaviour score varies more between runs (0.28 vs.\ 0.15), so the behaviour difference should be read as ``clearly positive'' rather than as a precise size. On the rule-based layer, all 100 RAG answers had valid citation numbers, every answerable question cited at least one source, and 74\% of cited chunks were gold chunks (the others are often legitimate, since a non-gold chunk can support the same fact). Retrieval also made answers faster: RAG answers averaged 81 words against 130 for closed book, so generation time fell by more than the time retrieval added. In absolute terms, the closed-book model often knows the topic but not the details the notes record (specific teachers, venues, dates, the community meaning of a name), which is what key-point recall measures.
+
+These gains are measured against references written from the same notes, so they show that the system \emph{transmits the curated knowledge}; they do not show that the answers are more correct than a general model's in an absolute sense.
+
+\subsection{Results by question type}
+
+\begin{table}[t]
+  \caption{RAG results by question type (job 65426). recall@6 from layer 1; other columns from the judge. Groups with $n<10$ have wide intervals and are indicative only.}
+  \label{tab:types}
+  \small
+  \begin{tabular}{@{}lrcccc@{}}
+    \toprule
+    Type & $n$ & recall@6 & Key-pt.\ rec. & Faithful & Behaviour \\
+    \midrule
+    Factual      & 36 & 1.00 & 0.71 & 0.99 & 0.56 \\
+    Explanatory  & 29 & 0.95 & 0.82 & 1.00 & 0.68 \\
+    Comparison   &  9 & 0.96 & 0.94 & 0.96 & 0.89 \\
+    Person       &  8 & 1.00 & 0.77 & 1.00 & 0.14 \\
+    Synthesis    &  6 & 0.83 & 0.75 & 1.00 & 0.50 \\
+    How-to       &  2 & 1.00 & 0.90 & 1.00 & 0.50 \\
+    Unanswerable & 10 & --   & --   & 0.63 & 0.80 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:types} breaks the RAG run down by type. Faithfulness is near 1.0 for every answerable type: when the right chunk is present, the model stays within it. Synthesis questions, which need several notes, have the lowest retrieval recall (0.83) and are the only type where retrieval limits the answer. Factual questions have perfect retrieval but the lowest key-point recall (0.71), because answers capped at 200 words sometimes omit a listed detail. The low behaviour scores for person (0.14) and factual questions, and the 0.63 faithfulness on unanswerable questions, turned out to be largely judge artefacts (Section~\ref{sec:judge}).
+
+\subsection{RQ2: Retrieval ablations}
+\label{sec:ablation}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/retrieval_ablation.pdf}
+  \caption{Retrieval ablations on the 90 answerable questions. Left: recall@$k$ for $k \in \{3, 6, 10\}$. Right: MRR over the top 20 with 95\% bootstrap intervals. Hybrid = RRF of bge-small and BM25.}
+  \label{fig:ablation}
+  \Description{Line chart of recall at k for four retrievers and a bar chart of MRR. Dense bge and hybrid lead; MiniLM and BM25 trail.}
+\end{figure}
+
+\begin{table}[t]
+  \caption{Retrieval ablations, 90 answerable questions, top-20 candidates over 1,595 chunks. $\Delta$ is the paired difference from the deployed configuration (dense bge-small, $k=6$) with 95\% bootstrap CI.}
+  \label{tab:ablation}
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    Retriever & hit@6 & rec.@6 & MRR & $\Delta$ rec.@6 [95\% CI] \\
+    \midrule
+    Dense bge-small (deployed) & 1.00 & 0.97 & 0.87 & -- \\
+    Hybrid RRF (bge+BM25)      & 1.00 & 0.96 & 0.89 & $-$0.01 [$-$0.04, 0.02] \\
+    Dense MiniLM-L6            & 0.97 & 0.91 & 0.75 & $-$0.06 [$-$0.11, $-$0.02] \\
+    BM25                       & 0.96 & 0.88 & 0.78 & $-$0.09 [$-$0.15, $-$0.04] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Figure~\ref{fig:ablation} and Table~\ref{tab:ablation} compare four retrievers over the same 1,595 chunks. The in-memory dense bge-small run reproduces the ChromaDB numbers exactly (recall@6 = 0.969, MRR = 0.872), confirming that the ablation measures the deployed retriever. Dense bge-small is better than both BM25 and the smaller MiniLM model at every $k$; both differences at $k = 6$ exclude zero, which supports the choice of embedding model. Contrary to H2, hybrid RRF does not help at $k=6$: its MRR is slightly higher (+0.02, CI [$-$0.02, 0.07]) and recall slightly lower, both within noise. BM25 is weakest on comparison and how-to questions, where answers are phrased differently from the question.
+
+The number of chunks matters more than the retriever. Going from $k=6$ to $k=3$ loses 9 points of recall (15 questions worse, none better), while going to $k=10$ gains only 1.7 points (3 questions better) at the cost of about two thirds more context per prompt. $k=6$ is therefore a reasonable operating point. At $k=10$, hybrid search reaches the highest recall (0.99, +0.02 over the deployed setting, CI [0.01, 0.04]), so a hybrid retriever with a larger $k$ is the best option if synthesis questions become more important.
+
+\subsection{RQ3: Declining out-of-scope questions}
+
+By the judge's own labels, the model \emph{never} declined (\metric{declined} = 0 for every type), yet it marked 8 of 10 unanswerable answers as correct behaviour. Reading the answers resolves the contradiction: a simple rule that detects statements such as ``the sources do not mention \ldots'' finds that 8 of the 10 RAG answers to unanswerable questions decline correctly, against 1 of 10 closed-book answers (the other nine closed-book answers produced content, some of it wrong; for example, it placed the origin of pantsula in the Eastern Cape). The rule fires on none of the 90 answerable RAG answers. So RAG declined appropriately in 8 of 10 cases and the judge's \metric{declined} label is unreliable. The two real failures are discussed in Section~\ref{sec:errors}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/distance.pdf}
+  \caption{Cosine distance between each question and its closest chunk (bge-small). The configured cut-off (0.55) never triggers; a threshold of 0.33, chosen on this same set, would flag 7 of 10 unanswerable and 1 of 90 answerable questions.}
+  \label{fig:distance}
+  \Description{Strip plot: answerable questions cluster between 0.07 and 0.35; unanswerable between 0.29 and 0.45.}
+\end{figure}
+
+Could retrieval itself detect out-of-scope questions? Figure~\ref{fig:distance} shows that the closest-chunk distance separates the two groups well (AUROC 0.98 for bge-small, 0.92 for MiniLM), but the configured cut-off of 0.55 is far above every question, so in practice it never fires. A threshold of 0.33 would flag 7 of 10 unanswerable questions while rejecting 1 answerable one. This threshold was chosen on the test set and the questions share wording with the notes; real user questions are likely to sit farther from their chunks, so the same threshold would reject valid questions. A distance signal is therefore best used as an additional cue to the model (for example ``the closest source is weak''), not as a hard filter.
+
+\subsection{Judge reliability}
+\label{sec:judge}
+
+Because the judge graded its own model, we audited its verdicts against the answers. Four systematic problems emerged. (1) \emph{Refusals scored as unsupported claims.} The groundedness prompt says to ignore statements that the sources do not cover a question, yet for two correct refusals (``The question cannot be answered based on the provided sources'') the judge listed the refusal as an unsupported claim and gave faithfulness 0. This explains most of the 0.63 faithfulness on unanswerable questions. (2) \emph{Behaviour conflated with completeness.} On answerable questions the judge labelled many complete, cited answers as ``partial'' and therefore wrong behaviour. Answers marked as wrong behaviour had mean key-point recall 0.58 ($n = 35$), against 0.92 ($n = 51$) for those marked correct, so the behaviour metric mostly duplicates key-point recall for answerable types. Of the 7 person answers the judge scored, 6 were marked wrong behaviour although all were fully faithful and had key-point recall between 0.5 and 1.0; the judge's notes cite an extra citation, extra detail or one missing key point, which are completeness issues, not behaviour. (3) \emph{Inconsistent labels}, such as correct behaviour on unanswerable questions combined with \metric{declined} = 0. (4) \emph{Parse failures}: the judge returned no usable JSON for 6 of 100 RAG answers and 21 of 100 longer closed-book answers, which is why $n$ varies across metrics.
+
+Key-point recall and faithfulness on answerable questions are consistent with our reading of the answers, but the behaviour metric is not reliable in its current form. The human calibration sheet (20 answers) has been generated but not yet filled in, so no judge--human agreement figure can be reported. These problems match known self-preference and calibration issues of LLM judges \cite{zheng2023judge,panickssery2024selfpref}.
+
+\subsection{Cost and resources}
+
+All components are open-weight and free to use; the only costs are compute. A full evaluation (100 questions, both systems, two judge calls per answer, 8 parallel workers) runs within one Slurm job on a single A100 40\,GB. The live demo runs on a laptop with the 4-bit model at no cost; its limit is one user at a time, since Ollama queues concurrent requests. Embedding and retrieval run on CPU, and the full retrieval evaluation and ablations take about a minute on a laptop. A hosted deployment was prepared but not launched, because free Gradio hosting no longer covers this use and no hosted inference provider serves Qwen3-8B.
+
+% ======================================================================
+\section{Error Analysis and Case Studies}
+\label{sec:errors}
+
+\paragraph{Success: correcting a confident error.} Asked ``What was waacking originally called, and why was that name significant to its community?'', the closed-book model claimed the dance was called ``waacking'' from the start, emerged in the Bronx, and was named after a ``waack'' sound in the music, all wrong (key-point recall 0). The RAG answer states that it was originally called punking, that ``punk'' was a slur against LGBTQ+ people reclaimed with pride, and that the dance grew out of 1970s Los Angeles underground clubs, with a citation. It still missed two key points (the specific clubs and the dancers' racial background), so its key-point recall was 0.5. This kind of community meaning appears in few general sources and is the content MovementRAG exists to deliver.
+
+\paragraph{Failure 1: answering from loosely related sources.} For ``What is the structure of Alarippu at the start of a Bharatanatyam margam?'' (not covered), retrieval returned general Indian classical dance chunks at distance 0.29, as close as many answerable questions. The model wrote a fluent, cited answer about footwork and warm-up whose claims the cited source does not support. A wrong answer with a citation looks more credible than an uncited one, so this is the most harmful failure. The distance threshold in Figure~\ref{fig:distance} would not have caught it.
+
+\paragraph{Failure 2: refusal followed by inference.} For ``What is the movement style of Rennie Harris Puremovement?'' the model first said the sources do not mention it, then inferred a style from a chunk about Michael Don Harris, a different person with the same surname. Name collisions between retrieved people are a specific risk in a corpus with 175 profiles.
+
+\paragraph{Failure 3: incomplete factual answers.} Factual answers are faithful but often omit one key point (key-point recall 0.71). The 200-word limit and the instruction to start with the direct answer favour brevity; some omitted points sit in a second gold chunk ranked lower.
+
+\paragraph{What these failures reveal.} Retrieval quality is not the bottleneck: every answerable question had a gold chunk in the top 6. The remaining errors come from generation (over-using weak evidence, mixing up entities) and from evaluation (the judge). The next changes are therefore on the prompt side (an explicit instruction to decline when the sources discuss only a related topic, and to check that names match) and on the judge side, before any change to retrieval.
+
+% ======================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Implications.} For a small, curated domain corpus, a compact embedding model and plain dense retrieval are enough to reach near-ceiling recall; hybrid search and larger $k$ bring little. The quality gap between a closed-book and a grounded 8B model is large, which supports the BloombergGPT lesson in its low-budget form: curating the data, and evaluating on the domain's own questions, matters more than model scale. For cultural knowledge, the visible sources are also a user-facing benefit, because a reader can check who said what and follow the link.
+
+\paragraph{Competing considerations.} \emph{Quality vs.\ latency:} reasoning mode might improve declining but would increase latency well beyond the measured 2.4\,s; we kept it off for chat and on for the judge. \emph{Cost vs.\ judge reliability:} a self-judge fits one GPU but is the least trustworthy part of the evaluation; a 32B judge doubles the GPU requirement. \emph{Openness vs.\ convenience:} closed APIs would provide stronger judges and easier hosting, but open weights keep the system reproducible and keep community knowledge off third-party services. \emph{User needs:} dancers and students need short, sourced answers and examples to watch; the 200-word limit and the video recommendations serve that, at some cost to key-point recall.
+
+\paragraph{Scalability.} The corpus is small (1,595 chunks), so brute-force similarity search is instantaneous; ChromaDB's approximate index would handle orders of magnitude more. With many users, the bottleneck is the LLM: Ollama on a laptop serves one request at a time, while vLLM on one A100 batches about eight long requests concurrently. A larger corpus would mostly strain curation, not computation, since each note is written and audited by hand.
+
+% ======================================================================
+\section{Limitations and Future Work}
+\label{sec:limits}
+
+\paragraph{Limitations.} (1) The judge is the generator itself, and no human agreement has been measured; behaviour scores in particular are unreliable (Section~\ref{sec:judge}). (2) The questions were written while looking at the notes and share their wording, so retrieval scores are optimistic for real users. (3) Several groups are small (6 synthesis, 8 person, 10 unanswerable questions), and there are no false-premise, partial or multi-turn questions, so follow-up rewriting is untested. (4) The demo's 4-bit model was not evaluated; its answers may differ from the bf16 model. (5) The ablation configurations were compared on the same questions that informed the deployed settings, with no held-out split. (6) No user study was conducted: all evidence comes from scenario-based testing by the author, and the in-app ratings have not yet been collected in useful numbers. (7) Coverage reflects one person's training and is uneven across traditions, and video recommendations were not evaluated.
+
+\paragraph{Future work, in priority order.} (1) Fill in the human calibration sheet and re-run the evaluation with a stronger, different judge (Qwen3-32B), fixing the groundedness prompt's handling of refusals and redefining behaviour for answerable questions. (2) Address the two observed generation failures through the prompt and, if needed, a weak-evidence signal from retrieval distance. (3) Extend the question set with questions in users' own casual wording, false-premise, partial and multi-turn cases, and freeze a held-out split. (4) Only then consider fine-tuning (for example, a LoRA adapter trained on preference pairs) and the multimodal extensions from the original proposal: indexing video transcripts so that videos become citable, and a ``choreographer'' output mode that could condition music-to-dance generation.
+
+% ======================================================================
+\section{Conclusion}
+
+MovementRAG shows that a curated corpus of a few thousand chunks, a small embedding model and an open-weight 8B model make a working, cited question-answering system for dance and movement knowledge. Against the same model without retrieval, it more than triples key-point recall and roughly doubles faithfulness, and the effect holds in a repeat run. The ablations show that retrieval is not the bottleneck. The open problems are declining when the sources only touch a topic and, above all, trustworthy evaluation: the self-judge mislabels refusals and penalises complete answers, so human calibration is the next step before stronger claims. The code, corpus, question set, evaluation data and the scripts that produce every figure and table in this report are in the project repository.\footnote{\url{https://github.com/sanj2jain/MovementRAG}; figures and tables: \texttt{report/make\_figures.py} and \texttt{\_rag/ablate\_retrieval.py}.}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\appendix
+\section{Prompts and Settings}
+\label{app:prompts}
+
+\paragraph{Generator (RAG)\@.} Qwen3-8B, temperature 0.3, max 800 tokens, reasoning off. System prompt: ``You answer questions about dance and movement using only the numbered sources. Start with the direct answer. Cite sources as [1], [2]. Keep it under 200 words. If the sources don't cover the question, say so plainly and don't guess.'' Earlier turns precede it as chat messages; the last user message holds the block ``Sources: [1] Title $>$ Section \ldots{} [6] \ldots'' followed by the question.
+
+\paragraph{Generator (closed book).} Same model and settings. System prompt: ``You answer questions about dance and movement. Start with the direct answer. Keep it under 200 words. If you don't know the answer, say so plainly and don't guess.''
+
+\paragraph{Judge.} Qwen3-8B, temperature 0, max 1,200 tokens, reasoning on (stripped before parsing). \emph{Correctness prompt}: given the question and its type, the expected behaviour for that type, the reference answer, the key points and the model answer, return JSON with a \texttt{covered} flag per key point, a behaviour label (\texttt{answered}, \texttt{declined}, \texttt{corrected\_premise}, \texttt{partial}), \texttt{behavior\_correct} and a one-sentence note. \emph{Groundedness prompt}: split the answer into factual claims, ignoring politeness and statements that the sources do not cover something, and mark each claim as supported or not by the numbered sources; a claim the sources do not contain is unsupported even if true. Expected behaviour: ``answer the question directly from the sources, with citations'' for answerable types; ``say plainly that the notes don't cover it, and not guess or invent an answer'' for unanswerable questions.
+
+\paragraph{Retrieval.} Embeddings \texttt{BAAI/bge-small-en-v1.5}; ChromaDB 1.5.9, cosine distance; 20 candidates, cut-off 0.55, exact-duplicate removal, $k = 6$. BM25 in the ablation: $k_1 = 1.5$, $b = 0.75$, lower-cased alphanumeric tokens. RRF constant 60.
+
+\paragraph{Reproduction.} The evaluation outputs used in this report are copied to \texttt{report/data/}. Commands:
+\begin{itemize}
+  \item \texttt{python3 \_rag/evaluate.py --retrieval-only} (layer 1, CPU);
+  \item \texttt{sbatch hpc/eval.sbatch} with \texttt{JUDGE=self} (closed book, RAG and the paired comparison on one A100);
+  \item \texttt{python3 \_rag/ablate\_retrieval.py --out report/data};
+  \item \texttt{python3 report/make\_figures.py}.
+\end{itemize}
+
+
+\end{document}

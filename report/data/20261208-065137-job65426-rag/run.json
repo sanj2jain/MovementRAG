@@ -1,0 +1,43 @@
+{
+ "timestamp": "2026-12-08T02:06:09",
+ "mode": "RAG",
+ "k": 6,
+ "questions": 100,
+ "args": {
+  "retrieval_only": false,
+  "no_judge": false,
+  "k": 6,
+  "limit": null,
+  "ids": null,
+  "types": null,
+  "workers": 8,
+  "human_sample": 20,
+  "agreement": null,
+  "no_retrieval": false,
+  "compare": null,
+  "out": "_rag/eval/20261208-065137-job65426-rag"
+ },
+ "embedding": "bge",
+ "retrieval": {
+  "k": 6,
+  "fetch_k": 20,
+  "max_distance": 0.55,
+  "rewrite_followups": true
+ },
+ "model": "Qwen/Qwen3-8B",
+ "base_url": "http://localhost:8000/v1",
+ "llm_settings": {
+  "temperature": 0.3,
+  "max_tokens": 800,
+  "disable_thinking": true
+ },
+ "system_prompt": "You answer questions about dance and movement using only the numbered sources.\nStart with the direct answer. Cite sources as [1], [2]. Keep it under 200 words.\nIf the sources don't cover the question, say so plainly and don't guess.",
+ "judge": {
+  "model": "Qwen/Qwen3-8B",
+  "base_url": "http://localhost:8000/v1",
+  "temperature": 0.0,
+  "max_tokens": 1200,
+  "disable_thinking": false
+ },
+ "bootstrap_resamples": 2000
+}
