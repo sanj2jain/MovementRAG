@@ -2,11 +2,11 @@
 
 A chat assistant for dance and movement knowledge. It answers from a curated knowledge base of 82 notes (styles, history, technique, theory, the body, teaching), cites its sources, says so when the notes don't cover something, and recommends videos from [CultureTube](https://culturetube.netlify.app/). It runs entirely on open-weights models: Qwen3-8B through Ollama on a Mac now, and vLLM on a GPU server later.
 
-```
-question ─► rewrite follow-ups ─► ChromaDB "movement" (notes, Wikipedia, profiles)
-         ─► top 6 numbered sources ─► Qwen3-8B (Ollama / vLLM, OpenAI-compatible API)
-         ─► cited answer  +  ChromaDB "culturetube" ─► 3 recommended videos  ─► Gradio chat
-```
+![MovementRAG chat demo](docs/images/demo.gif)
+
+### Architecture
+
+![MovementRAG system architecture: build time, question time and the four-layer evaluation](docs/images/architecture.png)
 
 **New to the code?** Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It covers how a question travels through the system, what each file does, the key concepts, Ollama vs vLLM, and where to change what. Every script opens with a comment saying which pipeline step it is.
 
